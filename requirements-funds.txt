@@ -1,0 +1,9 @@
+# KZ Funds Monitor (kzfunds). pdftotext (poppler-utils) is needed for the
+# TABYS monthly reports.
+pandas>=2.0
+requests
+certifi
+SQLAlchemy>=2.0
+openpyxl
+python-dotenv
+tzdata

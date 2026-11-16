@@ -1,0 +1,79 @@
+"""One collection run: every fund's site, then the National Bank's file, the
+NBRK rates and the KASE quotes. A fund that fails is recorded and skipped;
+the run goes on."""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from datetime import date
+
+import pandas as pd
+
+from kzfunds import clean, db
+from kzfunds.funds import FUNDS
+from kzfunds.sources import fetch as fetch_fund
+from kzfunds.sources import kase, nationalbank, rates
+
+logger = logging.getLogger("kzfunds.pipeline")
+
+
+def collect_funds(run_id: str, fetched_at: str, funds=FUNDS) -> pd.DataFrame:
+    results = []
+    for fund in funds:
+        rec = {"run_id": run_id, "fetched_at": fetched_at, "fund_id": fund.id, "status": "ok", "error": None,
+               "raw_rows": 0, "kept_rows": 0, "dropped": "[]", "jumps": "[]"}
+        try:
+            raw = fetch_fund(fund)
+            cleaned = clean.clean(raw)
+            db.upsert_nav(fund.id, cleaned.data, fetched_at)
+            rec.update(
+                raw_rows=len(raw),
+                kept_rows=len(cleaned.data),
+                dropped=json.dumps(cleaned.dropped, ensure_ascii=False),
+                jumps=json.dumps(cleaned.jumps, ensure_ascii=False, default=str),
+            )
+            if cleaned.data.empty:
+                rec["status"] = "empty"
+            logger.info("%-16s %5d rows (%d raw)", fund.id, len(cleaned.data), len(raw))
+        except Exception as e:
+            rec.update(status="error", error=f"{type(e).__name__}: {e}"[:500])
+            logger.error("%-16s failed: %s", fund.id, rec["error"])
+        results.append(rec)
+    out = pd.DataFrame(results)
+    db.append("runs", out)
+    return out
+
+
+def collect_reference(fetched_at: str, funds=FUNDS) -> None:
+    try:
+        nb = nationalbank.fetch()
+        db.replace("nb_nav", nb.assign(report_date=nb["report_date"].astype(str)))
+        logger.info("National Bank: %d rows, %d sheets", len(nb), nb["report_date"].nunique())
+    except Exception as e:
+        logger.error("National Bank file failed: %s", e)
+
+    try:
+        r = rates.fetch(clean.window_start(), date.today())
+        db.upsert_rates(r)
+        logger.info("NBRK rates: %d days", len(r))
+    except Exception as e:
+        logger.error("NBRK rates failed: %s", e)
+
+    quotes = [q | {"fetched_at": fetched_at} for f in funds if f.kase and (q := kase.fetch(f.kase))]
+    db.append("quotes", pd.DataFrame(quotes))
+    logger.info("KASE quotes: %d", len(quotes))
+
+
+def run(funds=FUNDS) -> dict:
+    run_id = uuid.uuid4().hex[:12]
+    fetched_at = db.now()
+    results = collect_funds(run_id, fetched_at, funds)
+    collect_reference(fetched_at, funds)
+    return {"run_id": run_id, "ok": int((results["status"] == "ok").sum()), "total": len(results)}
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    print(run())
