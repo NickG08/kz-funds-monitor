@@ -666,7 +666,6 @@ document.getElementById('kpis').addEventListener('click', e => { const li = e.ta
 const COLS = [
   {k:'name', t:'Фонд', v:f => f.name},
   {k:'cat', t:'Категория', v:f => f.cat},
-  {k:'kind', t:'Тип', v:f => f.kind},
   {k:'ccy', t:'Вал.', v:f => f.ccy},
   {k:'price', t:'Пай', num:true, v:f => state.mode==='kzt' ? f.price_kzt : f.price},
   {k:'nav_kzt', t:'СЧА, млн ₸', num:true, v:f => f.nav_kzt},
@@ -702,12 +701,11 @@ function renderTable(){
   const th = c => `<th class="${c.num?'num':''} ${state.sortKey===c.k?'sorted':''}" data-k="${c.k}">${c.t}${state.sortKey===c.k ? (state.sortDir>0?' ↑':' ↓') : ''}</th>`;
   const modeNote = state.mode==='kzt' ? 'в тенге' : 'в валюте фонда';
   document.querySelector('#funds thead').innerHTML =
-    `<tr class="grp"><th colspan="6"></th><th colspan="6" class="span">Доходность ${modeNote}, % за период</th><th colspan="2" class="span">Поток, млн ₸</th><th colspan="2"></th></tr><tr>${COLS.map(th).join('')}</tr>`;
+    `<tr class="grp"><th colspan="5"></th><th colspan="6" class="span">Доходность ${modeNote}, % за период</th><th colspan="2" class="span">Поток, млн ₸</th><th colspan="2"></th></tr><tr>${COLS.map(th).join('')}</tr>`;
   const body = rows.map(f => {
     const row = `<tr class="row ${state.open===f.id?'open':''}" data-id="${f.id}">
       <td class="fund"><div class="nm">${esc(f.name)}</div><div class="mg">${esc(f.manager)}</div></td>
       <td><span class="cat"><span class="sw" style="background:${CAT_COLOR[f.cat]}"></span>${CAT[f.cat]}${f.cat_ok ? '' : '<span class="q" title="Черновая категория: сверить с инвестдекларацией">?</span>'}${f.cat_note ? '<span class="q" title="' + esc(f.cat_note) + '">i</span>' : ''}</span></td>
-      <td title="${KIND[f.kind]}">${KIND_SHORT[f.kind]}</td>
       <td><span class="ccy">${f.ccy}</span></td>
       <td class="num" title="на ${dmy(f.last)}">${price(state.mode==='kzt' ? f.price_kzt : f.price)}<div class="dim" style="font-size:10.5px">${dmy(f.last)}</div></td>
       <td class="num" title="${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'} на ${dmy(f.nav_date)}">${mln(f.nav_kzt)}${f.nav_src==='НБ' ? '<sup class="dim">НБ</sup>' : ''}</td>
