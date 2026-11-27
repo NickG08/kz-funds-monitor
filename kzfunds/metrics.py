@@ -53,6 +53,38 @@ def _uk_reports() -> dict:
 
 
 UK_REPORTS = _uk_reports()
+UK_ISSUES: dict[str, list[str]] = {}
+
+
+def _ru_kzt(v: float) -> str:
+    return f"{v:,.0f}".replace(",", " ") + " ₸"
+
+
+def refresh_uk_reports(nb: pd.DataFrame) -> None:
+    """The monthly net assets from managers' reports: the history checked by hand (uk_reports.csv) plus
+    the months the report loader added (table uk_reports, see kzfunds/uk_reports.py). A loader figure that
+    differs from the history, or a report that differs from the National Bank for the same date, is not
+    resolved silently: it becomes a data issue on the fund's card."""
+    global UK_REPORTS, UK_ISSUES
+    merged, issues = _uk_reports(), {}
+    auto = db.read("uk_reports")
+    for r in (auto.itertuples() if not auto.empty else ()):
+        months = merged.setdefault(r.fund_id, {})
+        if r.report_date not in months:
+            months[r.report_date] = float(r.net_assets_kzt)
+        elif abs(months[r.report_date] - float(r.net_assets_kzt)) > 1:
+            issues.setdefault(r.fund_id, []).append(
+                f"отчёт УК на {date.fromisoformat(r.report_date):%d.%m.%Y}: загрузчик прочитал {_ru_kzt(r.net_assets_kzt)}, "
+                f"в проверенной истории {_ru_kzt(months[r.report_date])}; на сайте — проверенная история")
+    if not nb.empty:
+        for fid, months in merged.items():
+            n = nb[nb["fund_id"] == fid]
+            for rd, v in zip(n["report_date"], n["net_assets_kzt"]):
+                if rd in months and abs(months[rd] - float(v)) > max(1000.0, 0.001 * float(v)):
+                    issues.setdefault(fid, []).append(
+                        f"СЧА на {date.fromisoformat(rd):%d.%m.%Y}: в отчёте УК {_ru_kzt(months[rd])}, у Нацбанка "
+                        f"{_ru_kzt(float(v))}; на сайте — данные Нацбанка")
+    UK_REPORTS, UK_ISSUES = merged, issues
 
 
 def load() -> Context:
@@ -839,7 +871,7 @@ def _ru(v: float, digits: int) -> str:
 
 def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs: list[dict] = (),
           s: pd.DataFrame | None = None, st: dict | None = None) -> list[dict]:
-    out = []
+    out = [{"k": "ukdiff", "t": t} for t in UK_ISSUES.get(f.id, [])]
     for (fid, d), (_, text, issue) in sorted(FUND_EVENTS.items()):
         if fid == f.id:
             out.append({"k": "otherinc" if issue else "event", "t": f"{date.fromisoformat(d):%d.%m.%Y}: {text}"})
@@ -941,6 +973,7 @@ def structure(nb: pd.DataFrame) -> dict | None:
 
 def build() -> dict:
     ctx = load()
+    refresh_uk_reports(ctx.nb)
     rows = []
     series = {}
     for f in FUNDS:

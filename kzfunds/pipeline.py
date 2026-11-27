@@ -11,7 +11,7 @@ from datetime import date
 
 import pandas as pd
 
-from kzfunds import clean, db
+from kzfunds import clean, db, uk_reports
 from kzfunds.funds import FUNDS
 from kzfunds.sources import fetch as fetch_fund
 from kzfunds.sources import benchmarks, dividends, kase, nationalbank, rates
@@ -96,6 +96,11 @@ def run(funds=FUNDS) -> dict:
     fetched_at = db.now()
     results = collect_funds(run_id, fetched_at, funds)
     collect_reference(fetched_at, funds)
+    try:  # monthly net assets from the managers' reports (funds with no daily net assets)
+        added = uk_reports.collect(fetched_at=fetched_at)
+        logger.info("Managers' reports: %d new months", len(added))
+    except Exception as e:
+        logger.error("Managers' reports failed: %s", e)
     return {"run_id": run_id, "ok": int((results["status"] == "ok").sum()), "total": len(results)}
 
 
