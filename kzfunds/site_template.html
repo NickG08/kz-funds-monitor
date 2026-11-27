@@ -1,0 +1,1135 @@
+<title>KZ Funds Monitor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout: the bond monitor's frame - header, KPI strip, tabs over one panel,
+     a row that unfolds into the fund's card. Same tokens as the bond monitor. */
+  :root{
+    --bg:#F1F3F2; --surface:#FFFFFF; --surface-2:#E8EBE9;
+    --ink:#12181F; --muted:#5B6570; --faint:#8A9198;
+    --line:#D8DCDA; --line-strong:#B9C0BD;
+    --accent:#1F5C73; --accent-ink:#EAF3F5;
+    --good:#2F7D5B; --good-bg:#E4EFE9;
+    --warn:#9C6B1E; --warn-bg:#F3E9D4;
+    --crit:#A6333A; --crit-bg:#F5E1E1;
+    --neutral:#6C7278; --neutral-bg:#E7E8E7;
+    --pos:#2F7D5B; --neg:#A6333A;
+    /* categorical series, fixed order (validated reference palette) */
+    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+    --bench:#5B6570;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0F1417; --surface:#161C20; --surface-2:#1D2428;
+      --ink:#E7EAEC; --muted:#9AA3A8; --faint:#6E777C;
+      --line:#2A3237; --line-strong:#3A444A;
+      --accent:#5FB3CC; --accent-ink:#0F1417;
+      --good:#5FAE87; --good-bg:#1B2B24;
+      --warn:#D1A252; --warn-bg:#2E2717;
+      --crit:#E08A8E; --crit-bg:#301C1D;
+      --neutral:#9AA3A8; --neutral-bg:#22282C;
+      --pos:#5FAE87; --neg:#E08A8E;
+      --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+      --bench:#9AA3A8;
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0F1417; --surface:#161C20; --surface-2:#1D2428;
+    --ink:#E7EAEC; --muted:#9AA3A8; --faint:#6E777C;
+    --line:#2A3237; --line-strong:#3A444A;
+    --accent:#5FB3CC; --accent-ink:#0F1417;
+    --good:#5FAE87; --good-bg:#1B2B24;
+    --warn:#D1A252; --warn-bg:#2E2717;
+    --crit:#E08A8E; --crit-bg:#301C1D;
+    --neutral:#9AA3A8; --neutral-bg:#22282C;
+    --pos:#5FAE87; --neg:#E08A8E;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+    --bench:#9AA3A8;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;}
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:'Archivo',system-ui,sans-serif; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+  .num{ font-family:'JetBrains Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+  .wrap{ max-width:1360px; margin:0 auto; padding-block:18px 40px; }
+  button{ font:inherit; }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+
+  header{ display:flex; align-items:baseline; justify-content:space-between; border-bottom:2px solid var(--ink); padding-bottom:12px; margin-bottom:16px; flex-wrap:wrap; gap:8px 20px; }
+  .brand{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .brand .mark{ font-weight:700; font-size:22px; letter-spacing:-0.02em; }
+  .brand .mark span{ color:var(--accent); }
+  .brand .sub{ font-size:12.5px; color:var(--muted); }
+  .headright{ display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; }
+  .status{ font-size:12.5px; color:var(--muted); }
+  .status .dot{ width:7px; height:7px; border-radius:50%; background:var(--good); display:inline-block; margin-right:6px; box-shadow:0 0 0 3px var(--good-bg); }
+  .status .num{ color:var(--ink); font-weight:500; white-space:nowrap; }
+  .draft{ font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--warn); background:var(--warn-bg); padding:3px 8px; border-radius:3px; }
+  .themebtns{ display:flex; gap:6px; }
+  .themebtns button, .seg button{ font-size:12px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:3px; padding:4px 9px; cursor:pointer; }
+  .themebtns button.active, .seg button.active{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .seg{ display:inline-flex; gap:0; }
+  .seg button{ border-radius:0; margin-left:-1px; }
+  .seg button:first-child{ border-radius:3px 0 0 3px; margin-left:0; }
+  .seg button:last-child{ border-radius:0 3px 3px 0; }
+  .seg button:disabled{ opacity:.4; cursor:default; }
+
+  /* KPI row: four cells on one rhythm - label, 12px, content; filters are
+     one button component (name, fund count, share of net assets). */
+  .kpis{ display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.2fr) minmax(0,.95fr) minmax(0,1.5fr); border:1px solid var(--line-strong); border-radius:4px; overflow:hidden; background:var(--surface); margin-bottom:20px; }
+  .kpi{ padding:14px; border-right:1px solid var(--line); min-width:0; display:flex; flex-direction:column; gap:8px; }
+  .kpi:last-child{ border-right:none; }
+  .kpi .label{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); font-weight:600; display:flex; justify-content:space-between; gap:8px; align-items:center; min-height:18px; }
+  .kpi .figs{ display:flex; flex-direction:column; gap:0; }
+  .kpi .value{ font-size:22px; font-weight:600; line-height:1.2; }
+  .kpi .value .unit{ font-size:13px; color:var(--muted); font-weight:400; font-family:'Archivo',sans-serif; }
+  .kpi .delta{ font-size:12px; color:var(--muted); line-height:1.45; margin-top:auto; }
+  .kreset{ font-size:11px; padding:0 5px; border-radius:3px; border:none; background:none; font-weight:600; color:var(--accent); cursor:pointer; }
+  .kreset:hover{ background:var(--surface-2); }
+
+  .ctlist{ display:flex; flex-wrap:wrap; gap:5px; align-content:flex-start; }
+  .ctlist .ct .ct-n{ overflow:visible; }
+  .ctrow{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:5px; }
+  .ct{ display:flex; align-items:baseline; gap:5px; padding:1px 6px; border-radius:4px; border:1px solid var(--line-strong); background:var(--surface); color:var(--ink); cursor:pointer; user-select:none; text-align:left; min-width:0; }
+  .ct .ct-n{ font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .ct .ct-c{ font-size:16px; font-weight:600; margin-left:auto; }
+  .ct .ct-p{ font-size:11.5px; color:var(--faint); white-space:nowrap; }
+  .ctrow .ct{ justify-content:space-between; gap:5px; padding:1px 6px; }
+  .ctrow .ct .ct-n{ font-size:12px; font-weight:600; color:var(--muted); overflow:visible; flex:none; }
+  .ctrow .ct .ct-p{ min-width:0; margin-left:auto; color:var(--ink); font-weight:600; font-size:12.5px; }
+  .ct:hover{ background:var(--surface-2); border-color:var(--accent); }
+  .ct.sel{ background:color-mix(in srgb, var(--accent) 16%, transparent); border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+  .ct.dim{ opacity:.45; }
+
+  .pseg{ display:inline-flex; text-transform:none; letter-spacing:0; }
+  .pseg button{ font:inherit; font-size:11px; font-weight:500; padding:2px 6px; border:1px solid var(--line-strong); background:var(--surface); color:var(--muted); margin-left:-1px; cursor:pointer; }
+  .pseg button:first-child{ border-radius:3px 0 0 3px; margin-left:0; }
+  .pseg button:last-child{ border-radius:0 3px 3px 0; }
+  .pseg button.active{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .top3wrap{ display:grid; grid-template-columns:1fr 1fr; gap:0 20px; }
+  .top3h{ font-size:11.5px; color:var(--muted); margin-bottom:3px; }
+  .top3{ list-style:none; margin:0; padding:0; display:grid; gap:3px; }
+  .top3 li{ display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:8px; align-items:baseline; font-size:12.5px; cursor:pointer; }
+  .top3 li:hover .nm{ color:var(--accent); }
+  .top3 .rk{ color:var(--faint); font-family:'JetBrains Mono',monospace; font-size:11px; }
+  .top3 .nm{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .top3 .vv{ font-family:'JetBrains Mono',monospace; font-weight:600; }
+  .top3 .none{ display:block; color:var(--faint); font-size:12px; cursor:default; }
+  @media (max-width:1200px){ .kpis{ grid-template-columns:1fr 1fr; } .kpi{ border-bottom:1px solid var(--line); } .kpi:nth-child(2n){ border-right:none; } .kpi:nth-child(n+3){ border-bottom:none; } }
+  @media (max-width:560px){ .kpis{ grid-template-columns:1fr; } .kpi{ border-right:none !important; border-bottom:1px solid var(--line) !important; } .kpi:last-child{ border-bottom:none !important; } .top3wrap{ grid-template-columns:1fr; gap:12px; } }
+
+  .filters{ display:flex; flex-wrap:wrap; gap:10px 18px; align-items:flex-start; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .fgroup{ display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .fgroup .fl{ font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); font-weight:600; }
+  .chiprow{ display:flex; flex-wrap:wrap; gap:5px; }
+  .chip{ font-size:12px; padding:3px 9px; border-radius:999px; border:1px solid var(--line-strong); background:var(--surface-2); color:var(--muted); cursor:pointer; user-select:none; display:inline-flex; align-items:center; gap:5px; }
+  .chip:hover{ border-color:var(--accent); }
+  .chip.on{ background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .chip .sw{ width:7px; height:7px; border-radius:50%; }
+  .chip:disabled{ opacity:.4; cursor:default; }
+  .searchbox{ font:inherit; font-size:13px; padding:6px 10px; border-radius:3px; border:1px solid var(--line-strong); background:var(--bg); color:var(--ink); width:220px; max-width:100%; }
+  .resetbtn{ font-size:12px; padding:5px 10px; border-radius:3px; border:1px solid var(--line-strong); background:var(--surface-2); color:var(--ink); cursor:pointer; white-space:nowrap; }
+  .tools{ display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .tools .grow{ flex:1; }
+
+  .tabs{ display:flex; gap:2px; border-bottom:1px solid var(--line-strong); align-items:flex-end; flex-wrap:wrap; }
+  .tab{ font-size:13px; font-weight:600; color:var(--muted); background:none; border:none; padding:10px 16px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tab.active{ color:var(--ink); border-bottom-color:var(--accent); }
+  .tabpanel{ display:none; background:var(--surface); border:1px solid var(--line-strong); border-top:none; border-radius:0 0 4px 4px; }
+  .tabpanel.active{ display:block; }
+
+  .tablewrap{ overflow-x:auto; }
+  table.funds{ width:100%; border-collapse:collapse; font-size:12.5px; min-width:1180px; }
+  table.funds thead th{ text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); font-weight:600; padding:9px 10px; border-bottom:1px solid var(--line-strong); white-space:nowrap; background:var(--surface); cursor:pointer; vertical-align:bottom; }
+  table.funds thead th:hover{ color:var(--ink); }
+  table.funds thead th.sorted{ color:var(--ink); }
+  table.funds thead tr.grp th{ cursor:default; border-bottom:none; padding-bottom:0; text-align:center; color:var(--muted); }
+  table.funds thead tr.grp th.span{ border-bottom:1px solid var(--line); }
+  th.num, td.num{ text-align:right; }
+  table.funds tbody td{ padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.funds tbody tr.row:hover{ background:var(--surface-2); cursor:pointer; }
+  table.funds tbody tr.row.open{ background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  td.fund{ white-space:normal !important; min-width:220px; max-width:260px; line-height:1.3; }
+  td.fund .nm{ font-weight:600; }
+  td.fund .mg{ font-size:11.5px; color:var(--muted); }
+  .cat{ display:inline-flex; align-items:center; gap:5px; font-size:11.5px; color:var(--muted); }
+  .cat .sw{ width:8px; height:8px; border-radius:2px; }
+  .cat .q{ color:var(--warn); font-weight:600; cursor:help; }
+  .ccy{ font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:600; color:var(--muted); }
+  .pos{ color:var(--pos); } .neg{ color:var(--neg); } .dim{ color:var(--faint); }
+  .ret{ cursor:help; }
+  .flags{ display:flex; gap:4px; flex-wrap:wrap; min-width:150px; }
+  .fl-badge{ display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:600; padding:2px 6px; border-radius:3px; cursor:help; }
+  .fl-badge .d{ width:6px; height:6px; border-radius:50%; }
+  .fl-badge.warn{ background:var(--warn-bg); color:var(--warn); } .fl-badge.warn .d{ background:var(--warn); }
+  .fl-badge.crit{ background:var(--crit-bg); color:var(--crit); } .fl-badge.crit .d{ background:var(--crit); }
+  .fl-badge.info{ background:var(--neutral-bg); color:var(--neutral); } .fl-badge.info .d{ background:var(--neutral); }
+  .foot{ display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 14px; font-size:12px; color:var(--muted); }
+
+  tr.detail > td{ padding:0 !important; border-bottom:1px solid var(--line-strong) !important; white-space:normal !important; }
+  tr.detail:hover{ background:none; }
+  .card{ background:var(--surface-2); box-shadow:inset 3px 0 0 var(--accent); position:sticky; left:0; width:var(--cw,100%); }
+  .card-head{ display:flex; align-items:baseline; gap:8px 14px; padding:14px 16px 6px; flex-wrap:wrap; }
+  .card-head .t{ font-size:16px; font-weight:700; }
+  .card-head .m{ color:var(--muted); font-size:13px; }
+  .card-head .tag{ font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:600; background:var(--surface); border:1px solid var(--line-strong); border-radius:3px; padding:2px 8px; }
+  .strip{ display:grid; grid-template-columns:repeat(6, minmax(78px,1fr)); gap:0; margin:6px 16px 10px; border:1px solid var(--line); border-radius:4px; background:var(--surface); overflow:hidden; }
+  .strip > div{ padding:8px 10px; border-right:1px solid var(--line); }
+  .strip > div:last-child{ border-right:none; }
+  .strip .k{ font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); font-weight:600; }
+  .strip .v{ font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:600; margin-top:2px; }
+  .strip .a{ font-size:11px; color:var(--faint); margin-top:2px; font-family:'JetBrains Mono',monospace; }
+  @media (max-width:700px){ .strip{ grid-template-columns:repeat(3,1fr); } .strip > div:nth-child(3){ border-right:none; } .strip > div:nth-child(-n+3){ border-bottom:1px solid var(--line); } }
+  .card-grid{ display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:0; border-top:1px solid var(--line); }
+  @media (max-width:900px){ .card-grid{ grid-template-columns:1fr; } }
+  .cbox{ padding:14px 16px; min-width:0; }
+  .cbox + .cbox{ border-left:1px solid var(--line); }
+  @media (max-width:900px){ .cbox + .cbox{ border-left:none; border-top:1px solid var(--line); } }
+  .ctitle{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:11.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:8px; }
+  .ctitle .ctl{ display:flex; gap:8px; flex-wrap:wrap; text-transform:none; letter-spacing:0; font-weight:400; }
+  .csub{ font-size:11.5px; color:var(--faint); margin:-4px 0 8px; }
+  .kv{ display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:12px; }
+  .kv .k{ color:var(--muted); }
+  .kv .k .sw{ display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; vertical-align:0; }
+  .sbar{ display:flex; height:10px; border-radius:3px; overflow:hidden; gap:2px; background:var(--line); }
+  .sbar span{ display:block; min-width:2px; }
+  .kv .v{ font-family:'JetBrains Mono',monospace; text-align:right; overflow-wrap:anywhere; }
+  .kv a{ color:var(--accent); }
+  .flaglist{ margin:10px 0 0; padding:0; list-style:none; display:grid; gap:6px; font-size:12px; }
+  .flaglist li{ display:grid; grid-template-columns:auto 1fr; gap:8px; align-items:start; }
+
+  svg.chart{ display:block; width:100%; height:auto; overflow:visible; }
+  svg.chart text{ font-family:'JetBrains Mono',monospace; fill:var(--muted); font-size:10px; }
+  svg.chart .grid{ stroke:var(--line); stroke-width:1; }
+  svg.chart .base{ stroke:var(--line-strong); stroke-width:1; }
+  svg.chart .ref{ stroke:var(--line-strong); stroke-width:1; stroke-dasharray:2 3; }
+  svg.chart .xh{ stroke:var(--faint); stroke-width:1; }
+  #tip .te{ max-width:320px; white-space:normal; margin-top:6px; padding-top:6px; border-top:1px solid var(--line); font-size:11.5px; line-height:1.35; }
+  .legend{ display:flex; gap:8px 16px; font-size:12.5px; color:var(--ink); margin-top:10px; flex-wrap:wrap; align-items:center; }
+  .legend .li{ display:inline-flex; align-items:center; gap:7px; }
+  .legend svg{ flex:none; }
+  .legend .lb{ font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line-strong); border-radius:999px; padding:3px 10px 3px 8px; cursor:pointer; display:inline-flex; align-items:center; gap:7px; }
+  .legend .lb:hover{ border-color:var(--ink); }
+  .legend .lb.off{ color:var(--faint); border-style:dashed; }
+  .legend .lb.off svg{ opacity:.35; }
+  .legend .lg-note{ color:var(--muted); font-size:12px; }
+  .tip{ position:fixed; z-index:20; pointer-events:none; background:var(--surface); border:1px solid var(--line-strong); border-radius:4px; padding:7px 9px; font-size:11.5px; box-shadow:0 2px 10px rgb(0 0 0 / .12); min-width:150px; }
+  .tip .td{ color:var(--faint); font-family:'JetBrains Mono',monospace; margin-bottom:4px; }
+  .tip .tr{ display:grid; grid-template-columns:10px 1fr auto; gap:6px; align-items:center; }
+  .tip .tr i{ width:8px; height:8px; border-radius:50%; }
+  .tip .tr b{ font-family:'JetBrains Mono',monospace; font-weight:600; }
+
+  .cmp{ display:grid; grid-template-columns:minmax(0,260px) minmax(0,1fr); }
+  @media (max-width:860px){ .cmp{ grid-template-columns:1fr; } }
+  .cmp-pick{ padding:14px; border-right:1px solid var(--line); max-height:620px; overflow-y:auto; }
+  @media (max-width:860px){ .cmp-pick{ border-right:none; border-bottom:1px solid var(--line); max-height:280px; } }
+  .pick{ display:flex; align-items:center; gap:8px; padding:4px 6px; border-radius:3px; font-size:12.5px; cursor:pointer; }
+  .pick:hover{ background:var(--surface-2); }
+  .pick input{ accent-color:var(--accent); }
+  .pick .ccy{ margin-left:auto; }
+  .pick .sw{ width:10px; height:10px; border-radius:2px; flex:none; }
+  .pickgrp{ font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); font-weight:600; margin:10px 6px 4px; }
+  .cmp-main{ padding:14px 16px; min-width:0; }
+  table.mini{ width:100%; border-collapse:collapse; font-size:12.5px; margin-top:12px; }
+  table.mini th{ text-align:left; font-size:10.5px; text-transform:uppercase; color:var(--faint); border-bottom:1px solid var(--line-strong); padding:6px 8px; white-space:nowrap; }
+  table.mini td{ padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .minwrap{ overflow-x:auto; }
+  .empty{ padding:40px 16px; text-align:center; color:var(--muted); font-size:13px; }
+
+  .notewrap{ padding:22px 26px 26px; max-width:820px; }
+  .notewrap h2{ font-size:14px; margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--line); text-wrap:balance; }
+  .notewrap h2:first-child{ border-top:none; margin-top:0; padding-top:0; }
+  .notewrap p{ font-size:13.5px; line-height:1.6; margin:0 0 8px; }
+  .notewrap ul{ margin:6px 0 10px; padding-left:18px; font-size:13px; line-height:1.55; }
+  .notemeta{ font-size:12px; color:var(--faint); margin-bottom:16px; }
+
+  .method{ margin-top:22px; font-size:12px; color:var(--muted); line-height:1.6; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px,1fr)); gap:10px 28px; }
+  .method h3{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); margin:0 0 4px; }
+  .method p{ margin:0; }
+  footer.note{ font-size:11.5px; color:var(--faint); margin-top:18px; text-align:center; }
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+
+  /* ---------- fund card (approved mockup, 24.11.2026) ----------
+     Reading order: header with price -> chart (unit price / net assets tabs) -> returns table ->
+     passport (price tab) or net-assets breakdown (net-assets tab) next to the portfolio -> payouts -> notes. */
+  .fc{ background:var(--surface); font-size:14px; line-height:1.45; }
+  .fc .num{ font-family:'JetBrains Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+  .fc-sec{ padding:16px 20px; border-top:1px solid var(--line); }
+  .fc-sec:first-child{ border-top:0; }
+  .fc-sec h3{ font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:0 0 12px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .fc-sec h3 .aside{ margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; font-size:12px; color:var(--faint); display:inline-flex; align-items:center; gap:6px; }
+  .fc-hdr{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 28px; align-items:end; }
+  @media (max-width:720px){ .fc-hdr{ grid-template-columns:1fr; } }
+  .fc-hdr h2{ font-size:22px; line-height:1.15; margin:0 0 8px; font-weight:700; text-wrap:balance; }
+  .fc-tags{ display:flex; flex-wrap:wrap; gap:6px; }
+  .fc-tag{ font-size:12px; padding:2px 8px; border-radius:3px; background:var(--surface-2); color:var(--muted); }
+  .fc-tag.ok{ background:var(--good-bg); color:var(--good); }
+  .fc-tag.warn{ background:var(--warn-bg); color:var(--warn); }
+  .fc-price{ text-align:right; }
+  @media (max-width:720px){ .fc-price{ text-align:left; } }
+  .fc-price .v{ font-size:30px; font-weight:600; line-height:1; letter-spacing:-.01em; }
+  .fc-price .d{ font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .fc .pos{ color:var(--pos); } .fc .neg{ color:var(--neg); }
+  .fc .seg button{ font-size:12.5px; }
+  .fc-ctl{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px; }
+  .fc-ctl .grow{ flex:1; }
+  .fc-badge{ font-size:13px; font-weight:600; padding:2px 8px; border-radius:3px; }
+  .fc-badge.pos{ background:var(--good-bg); } .fc-badge.neg{ background:var(--crit-bg); }
+  .fc-show{ font-size:12.5px; color:var(--faint); }
+  .fc-chk{ font:inherit; font-size:12.5px; border:1px solid var(--line-strong); background:var(--surface); border-radius:4px; padding:3px 10px; cursor:pointer; color:var(--muted); display:inline-flex; align-items:center; gap:6px; }
+  .fc-chk::before{ content:""; width:12px; height:12px; border:1.5px solid var(--line-strong); border-radius:3px; box-sizing:border-box; }
+  .fc-chk[aria-pressed="true"]{ color:var(--ink); border-color:var(--ink); }
+  .fc-chk[aria-pressed="true"]::before{ background:var(--accent); border-color:var(--accent); box-shadow:inset 0 0 0 2px var(--surface); }
+  .fc svg.fchart{ display:block; width:100%; height:auto; overflow:visible; }
+  .fc svg.fchart text{ font:11px 'JetBrains Mono',monospace; fill:var(--faint); }
+  .fc svg.fchart text.lbl{ font:600 11.5px 'Archivo',system-ui,sans-serif; }
+  .fc svg.fchart .grid{ stroke:var(--line); stroke-width:1; }
+  .fc-legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--muted); margin-top:8px; }
+  .fc-legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .fc-events{ list-style:none; margin:10px 0 0; padding:10px 0 0; border-top:1px solid var(--line); display:grid; gap:6px; font-size:13px; }
+  .fc-events li{ display:flex; gap:8px; align-items:baseline; }
+  .fc-evn{ flex:none; width:18px; height:18px; border-radius:50%; background:var(--warn); color:var(--surface); font:600 11px/18px 'Archivo',sans-serif; text-align:center; }
+  .fc-evn.issue{ background:var(--crit); }
+  .fc-navsum{ margin:4px 0 0; font-size:12.5px; color:var(--muted); }
+  .fc-tw{ overflow-x:auto; }
+  .fc table th{ text-transform:none; letter-spacing:0; }
+  table.fc-ret{ width:100%; border-collapse:collapse; min-width:680px; }
+  table.fc-ret th{ font-size:11.5px; font-weight:500; color:var(--muted); text-align:right; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.fc-ret th:first-child{ text-align:left; }
+  table.fc-ret .gap{ border-left:1px solid var(--line); }
+  table.fc-ret td{ padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; font-size:13.5px; }
+  table.fc-ret td:first-child, table.fc-ret th:first-child{ text-align:left; position:sticky; left:0; background:var(--surface); z-index:1; font-family:'Archivo',system-ui,sans-serif; color:var(--muted); font-size:13px; }
+  table.fc-ret tr.fund td{ background:color-mix(in srgb, var(--accent) 12%, var(--surface)); font-weight:600; }
+  table.fc-ret tr.fund td:first-child{ color:var(--ink); }
+  table.fc-ret tr.fx td{ color:var(--muted); }
+  table.fc-ret tr:last-child td{ border-bottom:0; }
+  .fc-foot{ font-size:12px; color:var(--faint); margin:10px 0 0; max-width:95ch; }
+  .fc-two{ display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:24px; }
+  @media (max-width:860px){ .fc-two{ grid-template-columns:1fr; } }
+  .fc-tiles{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+  @media (max-width:520px){ .fc-tiles{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .fc-tile{ background:var(--surface-2); border-radius:4px; padding:10px 12px; min-width:0; }
+  .fc-tile .v{ font-size:16px; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums; }
+  .fc-tile .k{ font-size:12px; color:var(--muted); margin-top:3px; }
+  .fc-tile .s{ font-size:11.5px; color:var(--faint); margin-top:2px; }
+  .fc-ids{ font-size:12px; color:var(--faint); margin-top:10px; overflow-wrap:anywhere; }
+  .fc-ids a{ color:var(--accent); }
+  .fc-bars{ display:grid; gap:6px; }
+  .fc-bar{ position:relative; display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:3px; background:var(--surface-2); overflow:hidden; font-size:13px; }
+  .fc-bar .fill{ position:absolute; inset:0 auto 0 0; opacity:.25; }
+  .fc-bar span{ position:relative; }
+  .fc-lev{ display:flex; justify-content:space-between; padding:6px 10px; margin-top:6px; border-top:1px solid var(--line); font-size:13px; }
+  .fc-sub{ font-size:12px; color:var(--faint); margin-top:8px; }
+  table.fc-pay{ border-collapse:collapse; width:100%; max-width:680px; }
+  table.fc-pay th{ font-size:11.5px; font-weight:500; color:var(--muted); text-align:right; padding:5px 10px; border-bottom:1px solid var(--line); }
+  table.fc-pay th:first-child, table.fc-pay td:first-child, table.fc-pay .src{ text-align:left; }
+  table.fc-pay td{ padding:6px 10px; text-align:right; border-bottom:1px solid var(--line); font-size:13px; white-space:nowrap; }
+  table.fc-pay td.src{ color:var(--faint); font-family:'Archivo',system-ui,sans-serif; font-size:12px; white-space:normal; }
+  @media (max-width:560px){ table.fc-pay .src{ display:none; } }
+  .fc-more{ margin-top:8px; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; font:inherit; font-size:13px; }
+  .fc details{ border-top:1px solid var(--line); }
+  .fc details summary{ cursor:pointer; padding:12px 20px; font-size:13px; color:var(--muted); list-style:none; }
+  .fc details summary::-webkit-details-marker{ display:none; }
+  .fc details summary::before{ content:"▸ "; }
+  .fc details[open] summary::before{ content:"▾ "; }
+  .fc details summary .warn{ color:var(--warn); font-weight:600; }
+  .fc details ul{ margin:0; padding:0 20px 14px 20px; list-style:none; display:grid; gap:6px; font-size:13px; max-width:110ch; }
+  .fc details li{ display:grid; grid-template-columns:auto 1fr; gap:8px; align-items:start; }
+  .tip .h{ margin-top:6px; padding-top:6px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; margin-bottom:2px; }
+  .tip .r{ display:flex; justify-content:space-between; gap:14px; }
+  .tip .r b{ font-family:'JetBrains Mono',monospace; font-weight:600; }
+  .tip .r b.pos{ color:var(--pos); } .tip .r b.neg{ color:var(--neg); }
+  .tip .r.sum{ border-top:1px solid var(--line-strong); margin-top:3px; padding-top:3px; }
+  .tip .e{ margin-top:6px; padding-top:6px; border-top:1px solid var(--line); max-width:300px; white-space:normal; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">KZ Funds<span>Monitor</span></div>
+      <div class="sub">открытые, интервальные и биржевые ПИФ Казахстана</div>
+      <span class="draft">макет · черновые данные</span>
+    </div>
+    <div class="headright">
+      <div class="status"><span class="dot"></span>данные на <span class="num" data-utc="__GENERATED_ISO__">__GENERATED_AT__</span></div>
+      <div class="themebtns" role="group" aria-label="Тема">
+        <button class="active" data-theme-btn="">Системная</button>
+        <button data-theme-btn="light">Светлая</button>
+        <button data-theme-btn="dark">Тёмная</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="table">Фонды</button>
+    <button class="tab" data-tab="compare">Сравнение</button>
+    <button class="tab" data-tab="note">Записка</button>
+  </div>
+
+  <div class="tabpanel active" id="panel-table">
+    <div class="filters" id="filters"></div>
+    <div class="tools">
+      <span>Доходность и СЧА:</span>
+      <div class="seg" id="ccy-mode" role="group" aria-label="Валюта показателей">
+        <button data-mode="fund" class="active">в валюте фонда</button>
+        <button data-mode="kzt">в тенге</button>
+      </div>
+      <span class="grow"></span>
+      <input class="searchbox" id="f-search" type="search" placeholder="Поиск: фонд, УК, ISIN, тикер" aria-label="Поиск">
+      <button class="resetbtn" id="reset">Сбросить фильтры</button>
+    </div>
+    <div class="tablewrap" id="tablewrap"><table class="funds" id="funds"><thead></thead><tbody></tbody></table></div>
+    <div class="foot"><span id="rowcount"></span><span>Доходность — прирост стоимости пая за период. Наведите на ячейку, чтобы увидеть % годовых по формуле АРРФР.</span></div>
+  </div>
+
+  <div class="tabpanel" id="panel-compare">
+    <div class="cmp">
+      <div class="cmp-pick" id="cmp-pick"></div>
+      <div class="cmp-main" id="cmp-main"></div>
+    </div>
+  </div>
+
+  <div class="tabpanel" id="panel-note">
+    <div class="notewrap">__NOTE_HTML__</div>
+  </div>
+
+  <section class="method">
+    <div><h3>Доходность</h3><p>Прирост стоимости пая от последней опубликованной цены назад на 1, 3, 6 месяцев, 1 и 3 года и с 31 декабря, без пересчёта в годовые. Выплаты дохода (дивиденды) учтены по формуле Банка России: (P1 + сумма выплат) / P0 − 1 — выплата прибавляется деньгами, без реинвестирования, так же считают сами УК. Так же построены графики. Суммы — из сообщений УК на KASE и правил фондов. За 1 год прирост совпадает с «% годовых» по формуле АРРФР (постановление № 259): (P1/P0 − 1) / N × 365.</p></div>
+    <div><h3>Тенге</h3><p>Валютные фонды пересчитаны по официальному курсу НБРК, установленному на день после даты цены пая. Так считают сами УК: совпадение с их СЧА в тенге 100% на 1 124 днях.</p></div>
+    <div><h3>Поток</h3><p>Чистый приток или отток: изменение СЧА за вычетом того, что объясняет рост пая. СЧА₁ − СЧА₀ × P₁/P₀. Если УК не публикует СЧА, поток за месяц считается по двум последним месячным листам Нацбанка.</p></div>
+    <div><h3>Источники</h3><p>Сайты 10 управляющих компаний, файл Нацбанка «Инвестиционная структура активов» (ежемесячно), курсы и базовая ставка НБРК, котировки KASE. Сравнение с инфляцией пока только за 12 месяцев.</p></div>
+  </section>
+  <footer class="note">KZ Funds Monitor · макет на данных от <span data-utc="__GENERATED_ISO__">__GENERATED_AT__</span> · не является инвестиционной рекомендацией</footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const D = __DATA_JSON__;
+const F = D.funds;
+const BY = Object.fromEntries(F.map(f => [f.id, f]));
+const CAT = {money:'Денежный рынок', bonds:'Облигации', mixed:'Смешанные', equity:'Акции'};
+const CAT_COLOR = {money:'var(--s1)', bonds:'var(--s3)', mixed:'var(--s4)', equity:'var(--s2)'};
+const KIND = {interval:'Интервальный', open:'Открытый', etf:'Биржевой'};
+const KIND_SHORT = {interval:'И', open:'О', etf:'Б'};
+const PER = [['1m','1 мес'],['3m','3 мес'],['6m','6 мес'],['ytd','с нач. г.'],['1y','1 год'],['3y','3 года']];
+const PER_NAME = Object.fromEntries(PER);
+const SERIES_COLORS = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)'];
+const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётности','info'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['ошибка СЧА','warn']};
+
+const state = {
+  period:'1y', mode:'fund',
+  f:{manager:new Set(), ccy:new Set(), cat:new Set(), kind:new Set()},
+  search:'', sortKey:'nav_kzt', sortDir:-1, open:null,
+  card:{period:'1y', mode:'fund', tab:'px', fx:true, allPay:false, allRed:false, notesOpen:false},
+  cmp:{ids:['centras_kazn','ffin_goodwill','halyk_val','bcc_val','alatau_harmoney'], period:'1y', mode:'kzt', base:true, usd:true},
+};
+
+/* ---------- formatting ---------- */
+const nf = (d) => new Intl.NumberFormat('ru-RU', {minimumFractionDigits:d, maximumFractionDigits:d});
+function pct(v, d=1, sign=true){ if(v===null||v===undefined||Number.isNaN(v)) return '—'; const s = nf(d).format(v*100); return (sign && v>0 ? '+' : '') + s.replace('-', '−') + '%'; }
+function cls(v){ return v===null||v===undefined ? 'dim' : v>0 ? 'pos' : v<0 ? 'neg' : ''; }
+function mln(v){ if(v===null||v===undefined) return '—'; return nf(0).format(v/1e6).replace('-', '−'); }
+function bln(v, d=1){ return v===null||v===undefined ? '—' : nf(d).format(v/1e9); }
+// Net assets in tenge: billions, or millions for a fund under 1 bn.
+function kztUnit(v){ return v < 1e9 ? [1e6, 'млн ₸'] : [1e9, 'млрд ₸']; }
+function kztText(v){ const [k, u] = kztUnit(v); return nf(v/k < 10 ? 1 : 0).format(v/k) + ' ' + u; }
+// Decimals for axis labels from the tick step, so neighbouring ticks never print the same text.
+function tickDec(tk, k){ const st = tk.length > 1 ? Math.abs(tk[1]-tk[0])/k : 1; return st >= 1 ? 0 : st >= 0.1 ? 1 : 2; }
+function price(v){ if(v===null||v===undefined) return '—'; const a=Math.abs(v); const max = a>=1000?2:a>=10?4:5; let d = max; while(d > 2 && Math.abs(v*10**(d-1) - Math.round(v*10**(d-1))) < 1e-6) d--; return nf(d).format(v); }
+function dmy(iso){ if(!iso) return '—'; const [y,m,d] = iso.slice(0,10).split('-'); return `${d}.${m}.${y}`; }
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function ret(f, key, mode){ const r = f.ret[key]; if(!r) return null; return mode==='kzt' ? {c:r.ck, a:r.ak, from:r.from} : {c:r.c, a:r.a, from:r.from}; }
+function groupCcy(f){ return f.ccy==='KZT' ? 'KZT' : 'FX'; }
+
+/* ---------- series ---------- */
+const DAY = 864e5;
+const t0 = s => Date.parse(s + 'T00:00:00Z');
+function seriesOf(id){ const s = D.series[id]; return s ? {start:t0(s.s), p:s.p, d:(s.d||[]).map(([e,a]) => [t0(e), a])} : null; }
+function priceAtT(id, t){ const s = seriesOf(id); if(!s) return null; const i = Math.floor((t - s.start)/DAY); if(i < 0) return null; return s.p[Math.min(i, s.p.length-1)]; }
+function rateAtT(ccy, t){ if(ccy==='KZT') return 1; const s = t0(D.rates.s), arr = D.rates[ccy]; const i = Math.floor((t - s)/DAY); return arr[Math.max(0, Math.min(i, arr.length-1))]; }
+function periodStart(endT, key){
+  const e = new Date(endT);
+  if(key==='ytd') return Date.UTC(e.getUTCFullYear()-1, 11, 31);
+  const m = {'1m':1,'3m':3,'6m':6,'1y':12,'3y':36}[key];
+  return Date.UTC(e.getUTCFullYear(), e.getUTCMonth()-m, e.getUTCDate());
+}
+function fundIndex(id, key, mode, endT){
+  const f = BY[id], s = seriesOf(id); if(!s) return null;
+  const end = endT ?? (s.start + (s.p.length-1)*DAY);
+  const from = Math.max(periodStart(end, key), s.start);
+  const k = t => mode==='kzt' ? rateAtT(f.ccy, t) : 1;
+  const p0 = priceAtT(id, from) * k(from);
+  // Bank of Russia formula: price plus payouts received since the start, as cash.
+  const pts = []; let cash = 0;
+  for(let t = from; t <= end; t += DAY){
+    if(t > from) for(const [e, a] of s.d) if(e === t) cash += a * k(t);
+    pts.push([t, (priceAtT(id, t) * k(t) + cash)/p0*100]);
+  }
+  return {pts, from, end, partial: from > periodStart(end, key)};
+}
+function baseRateIndex(from, end){
+  const br = D.base_rate.map(([d, r]) => [t0(d), r]);
+  let v = 100; const pts = [];
+  for(let t = from; t <= end; t += DAY){ pts.push([t, v]); let r = br[0][1]; for(const [bt, rr] of br){ if(bt <= t) r = rr; } v *= 1 + r/100/365; }
+  return pts;
+}
+function usdIndex(from, end){ const r0 = rateAtT('USD', from); const pts = []; for(let t = from; t <= end; t += DAY) pts.push([t, rateAtT('USD', t)/r0*100]); return pts; }
+
+/* ---------- legend: the same stroke as on the chart; benchmarks switch on and off ---------- */
+function lineSample(l){
+  const dash = l.dash==='dash' ? 'stroke-dasharray="6 4"' : l.dash==='dot' ? 'stroke-dasharray="1.5 3.5"' : '';
+  return `<svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="${l.color}" stroke-width="${l.dash ? 2 : 3}" stroke-linecap="round" ${dash}/></svg>`;
+}
+const BENCH = {
+  base: {name:'Базовая ставка (накопл.)', color:'var(--bench)', dash:'dash', title:'Сколько дал бы тенговый вклад под базовую ставку НБРК'},
+  usd: {name:'Курс USD/KZT', color:'var(--s2)', dash:'dot', title:'Как изменился курс доллара к тенге'},
+};
+function legendHtml(funds, on, attr, note, over={}){
+  const f = funds.map(l => `<span class="li">${lineSample(l)}${esc(l.name)}</span>`).join('');
+  const b = Object.entries(BENCH).map(([k, l0]) => { const l = {...l0, ...(over[k]||{})}; return `<button class="lb ${on[k] ? '' : 'off'}" ${attr}="${k}" aria-pressed="${on[k]}" title="${l.title}. Нажмите, чтобы ${on[k] ? 'скрыть' : 'показать'}">${lineSample(l)}${l.name}</button>`; }).join('');
+  return f + b + (note ? `<span class="lg-note">${note}</span>` : '');
+}
+
+/* ---------- line chart (index = 100) ---------- */
+const tip = document.getElementById('tip');
+function showTip(html, x, y){ tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + 'px'; tip.style.top = Math.max(8, y - h - 10) + 'px'; }
+function hideTip(){ tip.hidden = true; }
+function lineChart(svg, lines, opt={}){
+  const W = 720, H = opt.h || 280, m = {l:44, r:opt.labelRight ? 96 : 16, t:12, b:24};
+  const all = lines.flatMap(l => l.pts);
+  if(!all.length){ svg.innerHTML = ''; return; }
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys, 100), y1 = Math.max(...ys, 100); const pad = (y1-y0)*0.08 || 1; y0 -= pad; y1 += pad;
+  const X = t => m.l + (t-x0)/(x1-x0 || 1)*(W-m.l-m.r), Y = v => m.t + (1-(v-y0)/(y1-y0))*(H-m.t-m.b);
+  const step = niceStep((y1-y0)/5); const ticks = []; for(let v = Math.ceil(y0/step)*step; v <= y1; v += step) ticks.push(v);
+  const span = (x1-x0)/DAY, months = span > 900 ? 6 : span > 400 ? 3 : span > 120 ? 1 : 0;
+  const xt = []; const d0 = new Date(x0);
+  if(months){ let d = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth()+1, 1); while(d <= x1){ const dd = new Date(d); if(dd.getUTCMonth() % months === 0) xt.push(d); d = Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth()+1, 1); } }
+  else { for(let t = x0; t <= x1; t += Math.max(1, Math.round(span/5))*DAY) xt.push(t); }
+  const mon = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  const xl = t => { const d = new Date(t); return months ? (d.getUTCMonth()===0 ? String(d.getUTCFullYear()) : mon[d.getUTCMonth()]) : `${d.getUTCDate()} ${mon[d.getUTCMonth()]}`; };
+  let g = '';
+  ticks.forEach(v => g += `<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l-6}" y="${Y(v)+3}" text-anchor="end">${nf(0).format(v)}</text>`);
+  g += `<line class="ref" x1="${m.l}" x2="${W-m.r}" y1="${Y(100)}" y2="${Y(100)}"/>`;
+  xt.forEach(t => g += `<text x="${X(t)}" y="${H-6}" text-anchor="middle">${xl(t)}</text>`);
+  const paths = lines.map(l => {
+    const d = l.pts.map((p,i) => (i?'L':'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
+    const dash = l.dash==='dash' ? 'stroke-dasharray="6 4"' : l.dash==='dot' ? 'stroke-dasharray="1.5 3.5"' : '';
+    const last = l.pts[l.pts.length-1];
+    const lab = opt.labelRight ? `<text x="${X(last[0])+6}" y="${Y(last[1])+3}" style="fill:var(--ink)">${esc(l.short||'')} ${nf(1).format(last[1])}</text>` : '';
+    return `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w||2}" stroke-linejoin="round" ${dash}/>${l.dash ? '' : `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3.5" fill="${l.color}" stroke="var(--surface)" stroke-width="2"/>`}${lab}`;
+  }).join('');
+  // Events (payouts, explained jumps, nominal changes): a tick under the plot top and a thin rule.
+  const marks = (opt.marks || []).filter(e => e.t >= x0 && e.t <= x1);
+  const mk = marks.map(e => { const x = X(e.t).toFixed(1); const c = e.k==='pay' ? 'var(--s3)' : e.k==='issue' ? 'var(--crit)' : 'var(--warn)';
+    return `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H-m.b}" stroke="${c}" stroke-width="1" stroke-dasharray="2 3" opacity=".55"/>` +
+      (e.k==='pay' ? `<circle cx="${x}" cy="${m.t+4}" r="3.5" fill="${c}"/>` : `<path d="M${x} ${m.t-1} l5 9 h-10 z" fill="${c}"/>`); }).join('');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = g + mk + paths + `<line class="xh" id="xh" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/>`;
+  const xh = svg.querySelector('#xh'), rect = svg.querySelector('rect');
+  const move = ev => {
+    const b = svg.getBoundingClientRect(); const px = (ev.clientX - b.left) / b.width * W;
+    const t = x0 + (px - m.l)/(W-m.l-m.r)*(x1-x0); const tt = Math.round((t - x0)/DAY)*DAY + x0;
+    xh.setAttribute('x1', X(tt)); xh.setAttribute('x2', X(tt)); xh.setAttribute('visibility', 'visible');
+    const rows = lines.map(l => { const p = l.pts.find(q => q[0] >= tt) || l.pts[l.pts.length-1]; return `<div class="tr"><i style="background:${l.color}"></i><span>${esc(l.name)}</span><b>${pct(p[1]/100-1)}</b></div>`; }).join('');
+    const near = marks.filter(e => Math.abs(e.t - tt) <= Math.max(2, (x1-x0)/DAY/120)*DAY);
+    const ev2 = near.map(e => `<div class="te"><b>${dmy(new Date(e.t).toISOString())}</b> ${esc(e.text)}</div>`).join('');
+    showTip(`<div class="td">${dmy(new Date(tt).toISOString())}</div>${rows}${ev2}`, ev.clientX, ev.clientY);
+  };
+  rect.addEventListener('pointermove', move); rect.addEventListener('pointerleave', () => { xh.setAttribute('visibility','hidden'); hideTip(); });
+}
+function niceStep(s){ const p = Math.pow(10, Math.floor(Math.log10(s))); const n = s/p; return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p; }
+
+/* ---------- bar chart (one series, signed or positive) ---------- */
+function barChart(svg, bars, opt={}){
+  const W = 360, H = opt.h || 170, m = {l:opt.ml||40, r:8, t:18, b:22};
+  if(!bars.length){ svg.innerHTML = ''; return; }
+  const vals = bars.map(b => b.v); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if(hi === lo) hi = lo + 1;
+  // Room for the value labels above positive bars and below negative ones.
+  if(opt.labels){ const span = hi - lo; if(hi > 0) hi += span*0.14; if(lo < 0) lo -= span*0.18; }
+  const Y = v => m.t + (1-(v-lo)/(hi-lo))*(H-m.t-m.b);
+  const bw = (W-m.l-m.r)/bars.length, gap = Math.min(10, bw*0.25);
+  const step = niceStep((hi-lo)/4); let g = '';
+  for(let v = Math.ceil(lo/step)*step; v <= hi + 1e-9; v += step) g += `<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l-5}" y="${Y(v)+3}" text-anchor="end">${opt.fmtAxis ? opt.fmtAxis(v) : v}</text>`;
+  g += `<line class="base" x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+  bars.forEach((b, i) => {
+    const x = m.l + i*bw + gap/2, w = bw - gap, y = Math.min(Y(b.v), Y(0)), h = Math.max(1, Math.abs(Y(b.v) - Y(0)));
+    const r = Math.min(4, w/2, h);
+    const up = b.v >= 0;
+    const d = up ? `M${x} ${y+h}V${y+r}Q${x} ${y} ${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}V${y+h}Z` : `M${x} ${y}V${y+h-r}Q${x} ${y+h} ${x+r} ${y+h}H${x+w-r}Q${x+w} ${y+h} ${x+w} ${y+h-r}V${y}Z`;
+    g += `<path d="${d}" fill="${b.color||'var(--accent)'}" opacity="${b.faint ? .45 : 1}" data-i="${i}"/>`;
+    if(opt.labels) g += `<text x="${x+w/2}" y="${up ? y-4 : y+h+11}" text-anchor="middle" style="fill:var(--ink)">${opt.labels(b)}</text>`;
+    if(bars.length <= 14 || i % Math.ceil(bars.length/12) === 0) g += `<text x="${x+w/2}" y="${H-6}" text-anchor="middle">${esc(b.x)}</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  svg.querySelectorAll('path[data-i]').forEach(p => { const b = bars[+p.dataset.i]; p.addEventListener('pointermove', ev => showTip(`<div class="td">${esc(b.tipTitle||b.x)}</div><b class="num">${esc(b.tip)}</b>`, ev.clientX, ev.clientY)); p.addEventListener('pointerleave', hideTip); });
+}
+
+/* ---------- filters ---------- */
+function visible(except){
+  const s = state.search.trim().toLowerCase(), fl = state.f;
+  return F.filter(f =>
+    (except==='manager' || !fl.manager.size || fl.manager.has(f.manager)) && (except==='ccy' || !fl.ccy.size || fl.ccy.has(f.ccy)) &&
+    (except==='cat' || !fl.cat.size || fl.cat.has(f.cat)) && (except==='kind' || !fl.kind.size || fl.kind.has(f.kind)) &&
+    (!s || [f.name, f.manager, f.isin, f.kase].some(v => (v||'').toLowerCase().includes(s))));
+}
+function chipGroup(label, key, values, name=v=>v, sw=null){
+  return `<div class="fgroup"><span class="fl">${label}</span><div class="chiprow">${values.map(v => `<button class="chip ${state.f[key].has(v)?'on':''}" data-f="${key}" data-v="${esc(v)}">${sw ? `<span class="sw" style="background:${sw(v)}"></span>` : ''}${esc(name(v))}</button>`).join('')}</div></div>`;
+}
+// Notes that are information only (net assets from the National Bank, no payouts) are not issues.
+const INFO_FLAGS = ['nonav','nopay','norule','event','lev','fundnote','fixed','refpx'];
+const issues = f => f.flags.filter(x => !INFO_FLAGS.includes(x.k));
+const hasIssues = f => issues(f).length > 0;
+// Manager buttons: how many funds of each pass the other filters (KPI currency, category, type, search);
+// a manager with none is dimmed and inactive, unless already selected (so it can be unselected).
+function managerChips(managers){
+  const rows = visible('manager'), n = m => rows.filter(f => f.manager === m).length;
+  return `<div class="fgroup"><span class="fl">УК</span><div class="chiprow">${managers.map(m => { const k = n(m), on = state.f.manager.has(m);
+    return `<button class="chip ${on?'on':''}" data-f="manager" data-v="${esc(m)}" ${!k && !on ? 'disabled' : ''} title="${k ? 'фондов под выбранные фильтры: ' + k : 'нет фондов под выбранные фильтры'}">${esc(m)} <span class="num">· ${k}</span></button>`; }).join('')}</div></div>`;
+}
+function renderFilters(){
+  const managers = [...new Set(F.map(f => f.manager))];
+  document.getElementById('filters').innerHTML =
+    managerChips(managers);
+}
+document.getElementById('filters').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const set = state.f[b.dataset.f]; set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v);
+  renderAll();
+});
+document.getElementById('f-search').addEventListener('input', e => { state.search = e.target.value; renderFilters(); renderTable(); renderKpis(); });
+document.getElementById('reset').addEventListener('click', () => { Object.values(state.f).forEach(v => v instanceof Set && v.clear()); state.search = ''; document.getElementById('f-search').value = ''; renderAll(); });
+
+/* ---------- KPIs ---------- */
+// Shares with one decimal, so a small but real share never reads as 0%.
+function shareTxt(x){ if(!x) return '0,0%'; return nf(1).format(Math.max(x*100, 0.1)) + '%'; }
+function median(a){ const s = a.filter(v => v!==null && v!==undefined).sort((x,y)=>x-y); if(!s.length) return null; const k = Math.floor(s.length/2); return s.length%2 ? s[k] : (s[k-1]+s[k])/2; }
+const PER_SHORT = {'1m':'1м','3m':'3м','6m':'6м','ytd':'YTD','1y':'1г','3y':'3г'};
+function renderPeriodSeg(){}
+function renderKpis(){
+  const rows = visible(), p = state.period;
+  const nav = rows.reduce((s,f) => s + (f.nav_kzt||0), 0), navFx = rows.filter(f => f.ccy!=='KZT').reduce((s,f) => s + (f.nav_kzt||0), 0);
+  const chg = rows.map(f => f.nav_chg).filter(Boolean);
+  const navChg = chg.length ? chg.reduce((s,x) => s + x.to, 0) / chg.reduce((s,x) => s + x.from, 0) - 1 : null;
+  const navChgUsd = chg.length ? chg.reduce((s,x) => s + x.to_usd, 0) / chg.reduce((s,x) => s + x.from_usd, 0) - 1 : null;
+  const navUsd = rows.reduce((s,f) => s + (f.nav_usd||0), 0);
+  // Fund type buttons: counted with every filter except the type one.
+  const kRows = visible('kind'), kNav = kRows.reduce((s,f) => s + (f.nav_kzt||0), 0) || 1;
+  const KIND_PL = {interval:'Интервальные', open:'Открытые', etf:'Биржевые'};
+  const KIND_BTN = KIND_PL;
+  const kindBtns = Object.keys(KIND).map(k => { const r = kRows.filter(f => f.kind===k); const v = r.reduce((s,f) => s + (f.nav_kzt||0), 0); const sel = state.f.kind;
+    return `<button class="ct ${sel.has(k)?'sel':''} ${sel.size && !sel.has(k)?'dim':''}" data-kind="${k}" title="${KIND_PL[k]}: ${r.length} фондов, ${shareTxt(v/kNav)} СЧА"><span class="ct-n">${KIND_BTN[k]}</span><span class="ct-c num">${r.length}</span><span class="ct-p num">${shareTxt(v/kNav)}</span></button>`; }).join('');
+  const top = ccy => rows.filter(f => groupCcy(f)===ccy && ret(f,p,'fund')).sort((a,b) => ret(b,p,'fund').c - ret(a,p,'fund').c).slice(0,3)
+    .map((f,i) => `<li data-open="${f.id}" title="${esc(f.name)} · ${esc(f.manager)}"><span class="rk">${i+1}</span><span class="nm">${esc(f.name)}</span><span class="vv ${cls(ret(f,p,'fund').c)}">${pct(ret(f,p,'fund').c)}</span></li>`).join('') || '<li class="none">нет фондов под фильтр</li>';
+  const catNote = state.f.cat.size ? ` · ${[...state.f.cat].map(c => CAT[c]).join(', ')}` : '';
+  // Currency buttons: counted with every filter except the currency one,
+  // so picking USD does not turn the cell into "USD 100%".
+  const cRows = visible('ccy'), cNav = cRows.reduce((s,f) => s + (f.nav_kzt||0), 0) || 1;
+  const ccyBtns = ['USD','KZT','EUR'].map(c => { const r = cRows.filter(f => f.ccy===c); const v = r.reduce((s,f) => s + (f.nav_kzt||0), 0); const sel = state.f.ccy;
+    return `<button class="ct ${sel.has(c)?'sel':''} ${sel.size && !sel.has(c)?'dim':''}" data-ccy="${c}" title="${c}: ${r.length} фондов, ${shareTxt(v/cNav)} СЧА"><span class="ct-n">${c}</span><span class="ct-p num">${shareTxt(v/cNav)}</span></button>`; }).join('');
+  // Category buttons: counted with every filter except the category one.
+  const gRows = visible('cat'), gNav = gRows.reduce((s,f) => s + (f.nav_kzt||0), 0) || 1;
+  const catBtns = Object.keys(CAT).map(c => { const r = gRows.filter(f => f.cat===c); const v = r.reduce((s,f) => s + (f.nav_kzt||0), 0); const sel = state.f.cat;
+    return `<button class="ct ${sel.has(c)?'sel':''} ${sel.size && !sel.has(c)?'dim':''}" data-cat="${c}" title="${CAT[c]}: ${r.length} фондов, ${shareTxt(v/gNav)} СЧА"><span class="ct-n">${c==='money' ? 'Ден. рынок' : CAT[c]}</span><span class="ct-c num">${r.length}</span><span class="ct-p num">${shareTxt(v/gNav)}</span></button>`; }).join('');
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><div class="label"><span>СЧА фондов</span>${state.f.ccy.size ? '<button class="kreset" data-reset-ccy="1" title="Сбросить выбор валюты" aria-label="Сбросить выбор валюты">✕</button>' : ''}</div>
+      <div class="figs"><div class="value num">₸${bln(nav)} <span class="unit">млрд</span></div>
+      <div class="value num">&#36;${nf(1).format(navUsd/1e6)} <span class="unit">млн</span></div></div>
+      <div class="ctrow">${ccyBtns}</div>
+      <div class="delta" title="Сумма СЧА выбранных фондов сейчас и месяц назад. По сайтам УК; где УК не публикует СЧА — по двум последним месячным листам Нацбанка. В долларах: у долларовых фондов их собственная СЧА в долларах, у остальных — по курсу НБРК на дату цифры. Изменение включает потоки, доходность и курс.">за месяц: <span class="num ${cls(navChg)}">${pct(navChg)}</span> в ₸ · <span class="num ${cls(navChgUsd)}">${pct(navChgUsd)}</span> в &#36;</div></div>
+    <div class="kpi"><div class="label"><span>Категория</span>${state.f.cat.size ? '<button class="kreset" data-reset-cat="1" title="Сбросить выбор категории" aria-label="Сбросить выбор категории">✕</button>' : ''}</div>
+      <div class="ctlist">${catBtns}</div></div>
+    <div class="kpi"><div class="label"><span>Тип фонда</span>${state.f.kind.size ? '<button class="kreset" data-reset-kind="1" title="Сбросить выбор типа" aria-label="Сбросить выбор типа">✕</button>' : ''}</div>
+      <div class="ctlist">${kindBtns}</div></div>
+    <div class="kpi"><div class="label"><span>Топ-3 по доходности${catNote}</span><span class="pseg" role="group" aria-label="Период">${PER.map(([k,n]) => `<button data-p="${k}" class="${p===k?'active':''}" title="${n}">${PER_SHORT[k]}</button>`).join('')}</span></div>
+      <div class="top3wrap">
+        <div><div class="top3h">в тенге</div><ol class="top3">${top('KZT')}</ol></div>
+        <div><div class="top3h">в валюте</div><ol class="top3">${top('FX')}</ol></div>
+      </div></div>`;
+}
+document.getElementById('kpis').addEventListener('click', e => {
+  const pb = e.target.closest('[data-p]'); if(pb){ state.period = pb.dataset.p; renderKpis(); renderTable(); return; }
+  if(e.target.closest('[data-reset-ccy]')){ state.f.ccy.clear(); renderAll(); return; }
+  const c = e.target.closest('[data-ccy]'); if(c){ const set = state.f.ccy, v = c.dataset.ccy; set.has(v) ? set.delete(v) : set.add(v); renderAll(); return; }
+  if(e.target.closest('[data-reset-cat]')){ state.f.cat.clear(); renderAll(); return; }
+  const g = e.target.closest('[data-cat]'); if(g){ const set = state.f.cat, v = g.dataset.cat; set.has(v) ? set.delete(v) : set.add(v); renderAll(); return; }
+  if(e.target.closest('[data-reset-kind]')){ state.f.kind.clear(); renderAll(); return; }
+  const k = e.target.closest('[data-kind]'); if(k){ const set = state.f.kind, v = k.dataset.kind; set.has(v) ? set.delete(v) : set.add(v); renderAll(); }
+});
+document.getElementById('kpis').addEventListener('click', e => { const li = e.target.closest('[data-open]'); if(li){ openTab('table'); state.open = li.dataset.open; renderTable(); document.querySelector(`tr[data-id="${li.dataset.open}"]`)?.scrollIntoView({block:'center', behavior:'smooth'}); } });
+
+/* ---------- table ---------- */
+const COLS = [
+  {k:'name', t:'Фонд', v:f => f.name},
+  {k:'cat', t:'Категория', v:f => f.cat},
+  {k:'kind', t:'Тип', v:f => f.kind},
+  {k:'ccy', t:'Вал.', v:f => f.ccy},
+  {k:'price', t:'Пай', num:true, v:f => state.mode==='kzt' ? f.price_kzt : f.price},
+  {k:'nav_kzt', t:'СЧА, млн ₸', num:true, v:f => f.nav_kzt},
+  ...PER.map(([k,n]) => ({k:'r_'+k, t:n, num:true, grp:'ret', v:f => ret(f,k,state.mode)?.c ?? null})),
+  {k:'flow1m', t:'1 мес', num:true, grp:'flow', v:f => f.flow['1m']?.v ?? null},
+  {k:'flow1y', t:'1 год', num:true, grp:'flow', v:f => f.flow['1y']?.v ?? null},
+  {k:'kase', t:'KASE к паю', num:true, v:f => f.kase_q?.prem ?? null},
+  {k:'flags', t:'Замечания', v:f => issues(f).length},
+];
+function sorted(rows){
+  const c = COLS.find(c => c.k===state.sortKey);
+  return [...rows].sort((a,b) => { const x = c.v(a), y = c.v(b); if(x===null||x===undefined) return 1; if(y===null||y===undefined) return -1; return (x > y ? 1 : x < y ? -1 : 0) * state.sortDir; });
+}
+function retCell(f, k){
+  const r = ret(f, k, state.mode);
+  if(!r || r.c===null || r.c===undefined) return `<td class="num dim">—</td>`;
+  const px = f.ret_px && f.ret_px[k] ? (state.mode==='kzt' ? f.ret_px[k].ck : f.ret_px[k].c) : null;
+  const tipText = `с ${dmy(r.from)} · ${pct(r.a)} годовых по формуле АРРФР` + (px!==null && px!==undefined ? ` · с учётом выплат; без выплат ${pct(px)}` : '');
+  return `<td class="num ret ${cls(r.c)} ${k==='1y'?'':''}" title="${tipText}">${pct(r.c)}</td>`;
+}
+function flowCell(x){ if(!x || x.v===null) return `<td class="num dim">—</td>`; return `<td class="num ${cls(Math.round(x.v/1e6))}" title="${x.src}: ${dmy(x.from)} – ${dmy(x.to)}">${Math.abs(x.v) < 5e5 ? '0' : (x.v>0?'+':'') + mln(x.v)}${x.src==='НБ' ? '<sup class="dim">НБ</sup>' : ''}</td>`; }
+function kaseCell(f){
+  const q = f.kase_q; if(!f.kase) return `<td class="num dim">—</td>`;
+  if(!q) return `<td class="num dim">нет данных</td>`;
+  if(q.prem===null || q.prem===undefined) return `<td class="num dim" title="${esc(f.kase)}: ${esc(q.status)}">${q.status==='нет сделок' ? 'нет сделок' : 'нет свежих'}</td>`;
+  return `<td class="num ${cls(q.prem)}" title="${esc(f.kase)} · ${price(q.price)} ${q.ccy} · сделка ${dmy(q.deal)}">${pct(q.prem)}</td>`;
+}
+function flagBadges(f){
+  return `<div class="flags">${issues(f).map(x => { const [n, c] = FLAG_INFO[x.k]; return `<span class="fl-badge ${c}" title="${esc(x.t)}"><span class="d"></span>${n}</span>`; }).join('')}</div>`;
+}
+function renderTable(){
+  const rows = sorted(visible());
+  const th = c => `<th class="${c.num?'num':''} ${state.sortKey===c.k?'sorted':''}" data-k="${c.k}">${c.t}${state.sortKey===c.k ? (state.sortDir>0?' ↑':' ↓') : ''}</th>`;
+  const modeNote = state.mode==='kzt' ? 'в тенге' : 'в валюте фонда';
+  document.querySelector('#funds thead').innerHTML =
+    `<tr class="grp"><th colspan="6"></th><th colspan="6" class="span">Доходность ${modeNote}, % за период</th><th colspan="2" class="span">Поток, млн ₸</th><th colspan="2"></th></tr><tr>${COLS.map(th).join('')}</tr>`;
+  const body = rows.map(f => {
+    const row = `<tr class="row ${state.open===f.id?'open':''}" data-id="${f.id}">
+      <td class="fund"><div class="nm">${esc(f.name)}</div><div class="mg">${esc(f.manager)}</div></td>
+      <td><span class="cat"><span class="sw" style="background:${CAT_COLOR[f.cat]}"></span>${CAT[f.cat]}${f.cat_ok ? '' : '<span class="q" title="Черновая категория: сверить с инвестдекларацией">?</span>'}${f.cat_note ? '<span class="q" title="' + esc(f.cat_note) + '">i</span>' : ''}</span></td>
+      <td title="${KIND[f.kind]}">${KIND_SHORT[f.kind]}</td>
+      <td><span class="ccy">${f.ccy}</span></td>
+      <td class="num" title="на ${dmy(f.last)}">${price(state.mode==='kzt' ? f.price_kzt : f.price)}<div class="dim" style="font-size:10.5px">${dmy(f.last)}</div></td>
+      <td class="num" title="${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'} на ${dmy(f.nav_date)}">${mln(f.nav_kzt)}${f.nav_src==='НБ' ? '<sup class="dim">НБ</sup>' : ''}</td>
+      ${PER.map(([k]) => retCell(f,k)).join('')}
+      ${flowCell(f.flow['1m'])}${flowCell(f.flow['1y'])}
+      ${kaseCell(f)}
+      <td>${flagBadges(f)}</td></tr>`;
+    return state.open===f.id ? row + `<tr class="detail"><td colspan="${COLS.length}"><div class="card" id="card"></div></td></tr>` : row;
+  }).join('');
+  document.querySelector('#funds tbody').innerHTML = body || `<tr><td colspan="${COLS.length}" class="empty">Нет фондов под выбранные фильтры. Снимите часть фильтров или нажмите «Сбросить фильтры».</td></tr>`;
+  document.getElementById('rowcount').textContent = `${rows.length} из ${F.length} фондов`;
+  if(state.open && rows.some(f => f.id===state.open)) renderCard(BY[state.open]);
+}
+document.querySelector('#funds thead').addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if(!th) return; const k = th.dataset.k; if(state.sortKey===k) state.sortDir *= -1; else { state.sortKey = k; state.sortDir = ['name','cat','kind','ccy'].includes(k) ? 1 : -1; } renderTable(); });
+document.querySelector('#funds tbody').addEventListener('click', e => { if(e.target.closest('.card')) return; const tr = e.target.closest('tr.row'); if(!tr) return; state.open = state.open===tr.dataset.id ? null : tr.dataset.id; if(state.open) state.card.mode = 'fund'; renderTable(); });
+document.getElementById('ccy-mode').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; state.mode = b.dataset.mode; document.querySelectorAll('#ccy-mode button').forEach(x => x.classList.toggle('active', x===b)); renderTable(); });
+
+/* ---------- fund card (approved mockup, 24.11.2026) ---------- */
+function seg(id, items, cur){ return `<div class="seg" data-seg="${id}">${items.map(([k,n,dis]) => `<button data-v="${k}" class="${cur===k?'active':''}" ${dis?'disabled':''}>${n}</button>`).join('')}</div>`; }
+const STRUCT = [['bonds','Облигации','var(--s3)'],['equity','Акции','var(--s2)'],['units','Паи фондов (ETF)','var(--s5)'],['money','Деньги, депозиты, РЕПО','var(--s1)'],['other','Прочее','var(--faint)']];
+const CCY_SIGN = {USD:'$', EUR:'€', KZT:'₸'};
+const CCY_IN = {USD:'в $', EUR:'в €', KZT:'в ₸'};
+const CCY_WORD = {USD:'в долларах', EUR:'в евро', KZT:'в тенге'};
+// Each fund is also shown in a second currency: currency funds in tenge, tenge funds in US dollars.
+// RATE_CCY is the currency whose rate against the tenge explains the difference.
+const ALT_CCY = f => f.ccy === 'KZT' ? 'USD' : 'KZT', RATE_CCY = f => f.ccy === 'KZT' ? 'USD' : f.ccy;
+const CARD_PER = [['3m',3,'3 мес'],['6m',6,'6 мес'],['1y',12,'1 год'],['3y',36,'3 года']];
+const MON_FULL = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+function sgn(v, d=2){ return v===null||v===undefined||Number.isNaN(v) ? '—' : (v>0?'+':v<0?'−':'') + nf(d).format(Math.abs(v)); }
+function pctS(v, d=2){ return v===null||v===undefined||Number.isNaN(v) ? '—' : sgn(v*100, d) + '%'; }
+function isoT(t){ return new Date(t).toISOString().slice(0,10); }
+
+// Daily points for the card's chart from D.series: price, payouts (cash, Bank of Russia formula), net assets, units.
+function cardPoints(f, key){
+  const s = D.series[f.id]; if(!s) return null;
+  const start = t0(s.s), n = s.p.length, end = start + (n-1)*DAY;
+  const from = Math.max(periodStart(end, key), start), i0 = Math.round((from - start)/DAY);
+  const divs = (s.d||[]).map(([e,a]) => [t0(e), a]);
+  // fx(t): one unit of the fund's currency in the second currency; rt(t): RATE_CCY/KZT
+  const rt = t => rateAtT(RATE_CCY(f), t), fx = f.ccy === 'KZT' ? (t => 1 / rt(t)) : rt, r0 = fx(from), q0 = rt(from), p0 = s.p[i0];
+  const out = []; let cashF = 0, cashK = 0;
+  for(let i = i0; i < n; i++){
+    const t = start + i*DAY;
+    if(i > i0) for(const [e,a] of divs) if(e === t){ cashF += a; cashK += a*fx(t); }
+    const p = s.p[i], nav = s.n ? s.n[i] : null;
+    out.push({t, d:isoT(t), px:p, gF:(p + cashF)/p0 - 1, gK:(p*fx(t) + cashK)/(p0*r0) - 1, fx:rt(t)/q0 - 1, rate:rt(t),
+      navF:nav, units: nav!=null && p ? nav/p : null});
+  }
+  for(let i = 1; i < out.length; i++){ const a = out[i-1], b = out[i]; b.flow = a.units!=null && b.units!=null ? (b.units - a.units)*b.px : null; }
+  return {pts:out, from, end, partial: from > periodStart(end, key), bad:(s.nbad||[]).filter(d => d > isoT(from) && d <= isoT(end))};
+}
+function niceTicks(lo, hi, n){ const span = hi-lo || 1, step = niceStep(span/n); const t = []; for(let v = Math.ceil(lo/step)*step; v <= hi + 1e-12; v += step) t.push(+v.toFixed(10)); return t; }
+
+function renderCard(f){
+  const el = document.getElementById('card'); if(!el) return;
+  el.style.setProperty('--cw', document.getElementById('tablewrap').clientWidth + 'px');
+  // 'kzt' mode = the second currency (tenge for currency funds, dollars for tenge funds); reset when it changes
+  const c = state.card, alt = ALT_CCY(f), rc = RATE_CCY(f); if(c.altFor !== alt){ c.mode = 'fund'; c.altFor = alt; }
+  const fxFund = true, inC = c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy], sign = CCY_SIGN[f.ccy] || f.ccy;
+  const s = D.series[f.id], hasSeries = !!s && s.p.length >= 30, hasNav = !!(s && s.n);
+  if(c.tab==='nav' && !hasNav && !f.nav_months.length) c.tab = 'px';
+
+  // header
+  const iss = issues(f), notes = f.flags.filter(x => INFO_FLAGS.includes(x.k));
+  const tags = [f.manager, KIND[f.kind].toLowerCase(), CAT[f.cat].toLowerCase(), CCY_WORD[f.ccy] || f.ccy].map(t => `<span class="fc-tag">${esc(t)}</span>`).join('')
+    + (iss.length ? `<span class="fc-tag warn">замечаний к данным: ${iss.length}</span>` : '<span class="fc-tag ok">данные без замечаний</span>');
+  let chg = '';
+  if(s && s.p.length > 1){ const n = s.p.length, last = s.p[n-1]; let j = n-2; while(j > 0 && j > n-9 && s.p[j]===last) j--;
+    const prev = s.p[j], d = last - prev, tj = t0(s.s) + j*DAY;
+    // change against the previous published price that differs (the manager may repeat a price over days off)
+    chg = `<br>изменение к цене на ${dmy(isoT(tj))}: <span class="${cls(d)}">${sgn(d, Math.abs(d) < 0.001 ? 5 : Math.abs(d) < 0.01 ? 4 : 2)} ${sign} (${pctS(last/prev-1)})</span>`; }
+
+  // returns table: fund in its currency, fund in tenge, the exchange rate; calendar years after a divider
+  const cal = (f.cal || []).filter(y => !y.partial).slice(-2).reverse();
+  const fxCh = (fromIso, toIso) => rateAtT(rc, t0(toIso)) / rateAtT(rc, t0(fromIso)) - 1, kk = f.ccy === 'KZT' ? 'cu' : 'ck';
+  const COLS = [...PER.map(([k,n]) => [k, n==='с нач. г.' ? 'с начала года' : n]), ...cal.map(y => ['Y'+y.year, String(y.year)])];
+  const val = (k, which) => { if(k[0]==='Y'){ const y = cal.find(x => 'Y'+x.year===k); if(which==='fx') return fxCh(`${y.year-1}-12-31`, `${y.year}-12-31`); return which==='k' ? y[kk] : y.c; }
+    const r = f.ret[k]; if(!r) return null; if(which==='fx') return fxCh(r.from, f.last); return which==='k' ? r[kk] : r.c; };
+  const rows = [[c.mode==='fund'?'fund':'', `Фонд, ${CCY_IN[f.ccy]}`, 'f'], [c.mode==='kzt'?'fund':'', `Фонд, ${CCY_IN[alt]}`, 'k'], ['fx', `Курс ${rc}/KZT`, 'fx']];
+  const gapAt = PER.length;
+  const retHtml = `<table class="fc-ret"><thead><tr><th></th>${COLS.map(([k,n],i) => `<th class="${i===gapAt?'gap':''}">${n}</th>`).join('')}</tr></thead><tbody>`
+    + rows.map(([rc, label, w]) => `<tr class="${rc}"><td>${label}</td>${COLS.map(([k],i) => { const v = val(k, w); return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}">${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
+  const a3 = f.ret['3y']?.a;
+  const retFoot = 'Доходность за период: (цена в конце + выплаты за период) ÷ цена в начале − 1, как у Банка России.'
+    + (a3!=null ? ` За 3 года это ${pctS(a3)} в среднем за год.` : '')
+    + (f.ccy !== 'KZT' ? ` В тенге цена и каждая выплата пересчитаны по курсу НБРК своей даты. Разница между строками «${CCY_IN[f.ccy]}» и «в ₸» объясняется курсом: минус у курса значит, что тенге укрепился.`
+       : ` В долларах цена и каждая выплата пересчитаны по курсу НБРК своей даты. Строка «в $» показывает, обогнал ли фонд изменение курса: плюс у курса значит, что тенге ослаб и доллар подорожал.`)
+    + (cal.length ? ' Годы — полные календарные.' : '');
+
+  // passport (unit-price tab)
+  const yr = (f.divs||[]).filter(x => Date.parse(x.ex) > Date.parse(f.last) - 365*DAY).reduce((a,x) => a + x.share, 0);
+  const lastPay = (f.divs||[]).at(-1), st = f.struct;
+  const kindSub = {interval:'паи выкупаются в установленные правилами окна', open:'паи выкупаются в любой рабочий день', etf:'паи торгуются на бирже'}[f.kind] || '';
+  const tiles = [
+    [f.nav_kzt ? kztText(f.nav_kzt) : '—', 'СЧА', f.nav_kzt ? `${f.nav_usd ? nf(1).format(f.nav_usd/1e6) + ' млн $ · ' : ''}на ${dmy(f.nav_date)}, ${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'}` : 'нет данных'],
+    [f.ccy, 'Валюта пая', `цена${f.divs?.length ? ' и выплаты' : ''} ${CCY_WORD[f.ccy] || f.ccy}`],
+    [KIND[f.kind], 'Тип фонда', kindSub],
+    [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}` : (f.pay_pol === 'none' ? 'не предусмотрены правилами фонда' : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
+    [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
+    [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
+  ];
+  const passport = `<h3>Паспорт</h3><div class="fc-tiles">${tiles.map(([v,k,sb]) => `<div class="fc-tile"><div class="v">${esc(v)}</div><div class="k">${k}</div><div class="s">${esc(sb)}</div></div>`).join('')}</div>
+    <div class="fc-ids">${[f.isin ? 'ISIN ' + esc(f.isin) : '', f.kase ? 'KASE ' + esc(f.kase) : '', f.source ? `<a href="${esc(f.source)}" target="_blank" rel="noopener">страница фонда на сайте УК</a>` : ''].filter(Boolean).join(' · ')}</div>`;
+
+  // portfolio composition
+  const comp = `<h3>Состав портфеля</h3>` + (st ? `<div class="fc-bars">${STRUCT.filter(([k]) => st[k] > 0.05).sort((a,b) => st[b[0]] - st[a[0]]).map(([k,n,col]) => `<div class="fc-bar"><span class="fill" style="width:${Math.min(100, st[k])}%;background:${col}"></span><span>${n}</span><span class="num">${nf(1).format(st[k])}%</span></div>`).join('')}</div>
+    <div class="fc-sub">Доли от СЧА по отчёту Нацбанка на ${dmy(st.date)}.${f.cat_note ? ' ' + esc(f.cat_note) : ''}</div>` : '<div class="fc-sub">Нет данных Нацбанка.</div>');
+
+  // payouts
+  const pays = [...(f.divs||[])].reverse();
+  const payHtml = pays.length ? `<div class="fc-sec"><h3>Выплаты дохода <span class="aside">за 12 мес: ${pctS(yr).replace('+','')} цены</span></h3>
+    <table class="fc-pay"><thead><tr><th>Дата</th><th>На пай</th><th>% цены</th><th class="src">Источник</th></tr></thead><tbody>
+    ${(c.allPay ? pays : pays.slice(0,4)).map(x => `<tr><td class="num">${dmy(x.ex)}</td><td class="num">${price(x.amount)} ${sign}</td><td class="num">${nf(2).format(x.share*100)}%</td><td class="src">${esc(x.src.split(';')[0])}</td></tr>`).join('')}</tbody></table>
+    ${pays.length > 4 ? `<button class="fc-more" data-act="pays">${c.allPay ? 'свернуть' : 'показать все ' + pays.length}</button>` : ''}</div>` : '';
+  // redemptions of units (regular windows and extraordinary ones), laid out like the payouts
+  const reds = [...(f.redeem||[])].reverse(), ru = v => nf(v % 1 ? 2 : 0).format(v);
+  const redHtml = reds.length ? `<div class="fc-sec"><h3>Выкупы паёв <span class="aside">${reds.length} с ${f.redeem[0].when || dmy(f.redeem[0].d)}</span></h3>
+    <table class="fc-pay"><thead><tr><th>Дата</th><th>Вид</th><th>Выкуплено паёв</th><th>% фонда</th><th>Ушло из фонда</th><th class="src">Источник</th></tr></thead><tbody>
+    ${(c.allRed ? reds : reds.slice(0,4)).map(x => `<tr><td class="num">${x.when || dmy(x.d)}</td><td style="text-align:left">${({window:'плановый', window_m:'плановый', outside:'вне окна'})[x.kind] || 'внеочередной'}</td><td class="num">${ru(x.units)}</td><td class="num">${nf(1).format(x.share*100)}%</td><td class="num">${nf(0).format(x.flow)} ${x.ccy}</td><td class="src">${esc(x.src)}</td></tr>`).join('')}</tbody></table>
+    ${reds.length > 4 ? `<button class="fc-more" data-act="reds">${c.allRed ? 'свернуть' : 'показать все ' + reds.length}</button>` : ''}</div>` : '';
+
+  // notes: data issues first, then explanations; collapsed
+  const li = x => { const [n, cc] = FLAG_INFO[x.k]; return `<li><span class="fl-badge ${cc}"><span class="d"></span>${n}</span><span>${esc(x.t)}</span></li>`; };
+  const allNotes = [...iss, ...notes];
+  const notesHtml = `<details ${c.notesOpen ? 'open' : ''} data-act="notes"><summary>${iss.length ? `<span class="warn">Замечания к данным · ${iss.length}</span>` : 'Замечаний к данным нет'}${notes.length ? ` · пояснения · ${notes.length}` : ''}${f.note ? ' · о данных' : ''}</summary>
+    <ul>${allNotes.map(li).join('')}${f.note ? `<li><span class="fl-badge info"><span class="d"></span>данные</span><span>${esc(f.note)}</span></li>` : ''}</ul></details>`;
+
+  const perBtns = seg('cper', CARD_PER.map(([k,,n]) => [k, n]), CARD_PER.some(([k]) => k===c.period) ? c.period : '1y');
+  el.innerHTML = `<div class="fc">
+    <section class="fc-sec fc-hdr"><div><h2>${esc(f.name)}</h2><div class="fc-tags">${tags}</div></div>
+      <div class="fc-price"><div class="v num">${price(f.price)} ${sign}</div><div class="d">цена пая на ${dmy(f.last)}${chg}</div></div></section>
+    <section class="fc-sec"><h3>График ${seg('ctab', [['px','Стоимость пая'],['nav','СЧА', !hasNav && !f.nav_months.length]], c.tab)}
+      ${f.ccy !== 'KZT' || c.tab === 'px' ? `<span class="aside">валюта ${seg('cmode', [['fund', CCY_IN[f.ccy]],['kzt', CCY_IN[alt]]], c.mode)}</span>` : ''}</h3>
+      <div class="fc-ctl">${perBtns}<span class="fc-badge num" id="fc-badge"></span><span class="grow"></span>
+        ${fxFund && c.tab==='px' ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>` : ''}</div>
+      <div id="fc-chart">${hasSeries || c.tab==='nav' ? '' : '<div class="empty">УК публикует только текущую цену пая. График появится, когда накопится история.</div>'}</div>
+      <div class="fc-legend" id="fc-legend"></div><ol class="fc-events" id="fc-events" hidden></ol></section>
+    <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><p class="fc-foot">${retFoot}</p></section>
+    <section class="fc-sec fc-two"><div>${c.tab==='nav' ? `<h3>Из чего сложилось изменение СЧА <span class="aside" id="fc-navper"></span></h3><div id="fc-bridge"></div>` : passport}</div><div>${comp}</div></section>
+    ${payHtml}${redHtml}${notesHtml}</div>`;
+  if(c.tab==='nav') drawNavTab(f); else if(hasSeries) drawPriceTab(f); else { const bd = document.getElementById('fc-badge'); bd.textContent = ''; bd.className = 'fc-badge'; }
+}
+
+function drawPriceTab(f){
+  const c = state.card, box = document.getElementById('fc-chart'), P = cardPoints(f, c.period); if(!P) return;
+  const pts = P.pts, n = pts.length, fxFund = f.ccy !== 'KZT', showF = c.fx, alt = ALT_CCY(f), rc = RATE_CCY(f), inAlt = CCY_IN[alt];
+  const g = p => c.mode==='kzt' ? p.gK : p.gF, o = p => c.mode==='kzt' ? p.gF : p.gK;
+  const W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = W < 600 ? 66 : 118, PT = 16, PB = 26;
+  let lo = Math.min(0, ...pts.map(g)), hi = Math.max(0, ...pts.map(g));
+  if(showF){ lo = Math.min(lo, ...pts.map(p => Math.min(o(p), p.fx))); hi = Math.max(hi, ...pts.map(p => Math.max(o(p), p.fx))); }
+  const pad = (hi-lo)*0.08 || 0.01; lo -= pad; hi += pad;
+  const X = i => PL + (W-PL-PR)*i/Math.max(1, n-1), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
+  const path = fn => pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(fn(p)).toFixed(1)).join('');
+  let svg = `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Рост стоимости пая с начала периода">`;
+  for(const t of niceTicks(lo, hi, 5)) svg += `<line class="grid" x1="${PL}" x2="${W-PR}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${PL-8}" y="${Y(t)+4}" text-anchor="end">${nf(hi-lo < 0.04 ? 1 : 0).format(t*100)}%</text>`;
+  svg += `<line x1="${PL}" x2="${W-PR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line-strong)"/>`;
+  svg += monthLabels(pts, X, H, W, c.period);
+  if(showF){
+    const back = pts.map((p,i) => 'L' + X(n-1-i).toFixed(1) + ' ' + Y(o(pts[n-1-i])).toFixed(1)).join('');
+    svg += `<path d="${path(g)}${back}Z" fill="var(--s2)" opacity=".12"/><path d="${path(p => p.fx)}" fill="none" stroke="var(--s2)" stroke-width="1.5" stroke-dasharray="2 3"/><path d="${path(o)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-linejoin="round"/>`;
+  }
+  svg += `<path d="${path(g)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  const idx = d => pts.findIndex(p => p.d >= d);
+  const evs = [];
+  // e.m: known to the month only (redemption window) — not placed on a day of the daily chart
+  for(const e of (f.events||[])){ if(e.d <= pts[0].d || e.m) continue; const i = idx(e.d); if(i < 0) continue;
+    if(e.k==='pay' || e.k==='redeem') svg += `<circle cx="${X(i)}" cy="${Y(g(pts[i]))}" r="4.5" fill="var(${e.k==='pay' ? '--s3' : '--s4'})" stroke="var(--surface)" stroke-width="2"/>`;
+    else { evs.push(e); const cx = X(i), col = e.k==='issue' ? 'var(--crit)' : 'var(--warn)';
+      svg += `<line x1="${cx}" x2="${cx}" y1="${PT+14}" y2="${H-PB}" stroke="${col}" stroke-dasharray="2 3"/><circle cx="${cx}" cy="${PT+6}" r="8" fill="${col}"/><text x="${cx}" y="${PT+10}" text-anchor="middle" style="fill:var(--surface);font:600 11px Archivo,sans-serif">${evs.length}</text>`; } }
+  // direct labels at the line ends, nudged apart
+  const L = [{v:g(pts[n-1]), c:'--accent', t:'фонд ' + (c.mode==='kzt' ? inAlt : CCY_IN[f.ccy])}];
+  if(showF) L.push({v:o(pts[n-1]), c:'--s2', t:'фонд ' + (c.mode==='kzt' ? CCY_IN[f.ccy] : inAlt)}, {v:pts[n-1].fx, c:'--s2', t:'курс'});
+  L.forEach(l => l.y = Y(l.v)); L.sort((a,b) => a.y - b.y); for(let i = 1; i < L.length; i++) if(L[i].y - L[i-1].y < 13) L[i].y = L[i-1].y + 13;
+  for(const l of L) svg += `<text class="lbl" x="${W-PR+6}" y="${l.y+4}" style="fill:var(${l.c})"><tspan>${pctS(l.v,1)}</tspan>${W < 600 ? '' : `<tspan dx="5" style="font-weight:400">${l.t}</tspan>`}</text>`;
+  svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
+  box.innerHTML = svg;
+  const last = g(pts[n-1]), badge = document.getElementById('fc-badge');
+  badge.className = 'fc-badge num ' + cls(last); badge.textContent = pctS(last) + ' за период';
+  const sw = (col, dash, w=2) => `<svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(${col})" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''}/></svg>`;
+  document.getElementById('fc-legend').innerHTML = `<span>${sw('--accent')}фонд ${c.mode==='kzt' ? inAlt : CCY_IN[f.ccy]}, рост с учётом выплат</span>`
+    + (showF ? `<span>${sw('--s2')}фонд ${c.mode==='kzt' ? CCY_IN[f.ccy] : inAlt}</span><span>${sw('--s2','2 3',1.5)}курс ${rc}/KZT</span>` : '')
+    + ((f.events||[]).some(e => e.k==='pay' && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s3)"/></svg>выплата дохода</span>' : '')
+    + ((f.events||[]).some(e => e.k==='redeem' && !e.m && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s4)"/></svg>выкуп паёв</span>' : '')
+    + (P.partial ? `<span>фонд моложе периода: с ${dmy(pts[0].d)}</span>` : '');
+  const ol = document.getElementById('fc-events');
+  ol.innerHTML = evs.map((e,i) => `<li><span class="fc-evn ${e.k==='issue'?'issue':''}">${i+1}</span><span><b>${dmy(e.d)}</b> · ${esc(e.t)}</span></li>`).join(''); ol.hidden = !evs.length;
+  hover(box.querySelector('svg'), W, PL, PR, n, (i) => { const p = pts[i], rt = p.rate;
+    const row = (k, v, cc='') => `<div class="r"><span>${k}</span><b class="${cc}">${v}</b></div>`;
+    let h = `<div class="td">${dmy(p.d)}</div>` + row('цена пая', `${price(p.px)} ${CCY_SIGN[f.ccy]}` + (fxFund ? ` · ${nf(0).format(p.px*rt)} ₸` : ` · ${price(p.px/rt)} $`))
+      + row(`курс ${rc}/KZT`, `${nf(2).format(rt)} ₸`)
+      + `<div class="h">изменение с ${dmy(pts[0].d)} (начало периода), с учётом выплат</div>`;
+    if(showF || c.mode==='kzt') h += row(`фонд ${CCY_IN[f.ccy]}`, pctS(p.gF), cls(p.gF)) + row(`курс ${rc}/KZT`, pctS(p.fx), cls(p.fx)) + `<div class="r sum"><span>фонд ${inAlt}</span><b class="${cls(p.gK)}">${pctS(p.gK)}</b></div>`;
+    else h += row(`фонд ${CCY_IN[f.ccy]}`, pctS(g(p)), cls(g(p)));
+    const pv = (f.events||[]).filter(e => (e.k==='pay' || e.k==='redeem') && !e.m && e.d > pts[Math.max(0,i-1)].d && e.d <= p.d);
+    return {html: h + pv.map(e => `<div class="e">${esc(e.t)}</div>`).join(''), y: Y(g(p)), x: X(i)}; });
+}
+
+function monthLabels(pts, X, H, W, key){
+  const step = ({'3m':1,'6m':1,'1y':2,'3y':6}[key] || 2) * (W < 600 ? 2 : 1); let s = '', lastM = '';
+  pts.forEach((p,i) => { const m = p.d.slice(0,7); if(m === lastM) return; lastM = m; const mi = +p.d.slice(5,7);
+    if((mi-1) % step === 0 && i > 3 && i < pts.length - 4) s += `<text x="${X(i)}" y="${H-6}" text-anchor="middle">${mi===1 ? p.d.slice(0,4) : p.d.slice(5,7)+'.'+p.d.slice(2,4)}</text>`; });
+  return s;
+}
+function hover(svg, W, PL, PR, n, info, xs=null){
+  const hx = svg.querySelector('#fc-hx'), hd = svg.querySelector('#fc-hd');
+  svg.addEventListener('pointermove', ev => { const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    // evenly spaced points by index; points placed by date (xs) by the nearest x
+    const i = xs ? xs.reduce((b, x, j) => Math.abs(x - sx) < Math.abs(xs[b] - sx) ? j : b, 0)
+                 : Math.max(0, Math.min(n-1, Math.round((sx-PL)/(W-PL-PR)*(n-1)))), o = info(i);
+    hx.setAttribute('x1', o.x); hx.setAttribute('x2', o.x); hx.setAttribute('visibility','visible');
+    if(o.y != null){ hd.setAttribute('cx', o.x); hd.setAttribute('cy', o.y); hd.setAttribute('visibility','visible'); }
+    showTip(o.html, ev.clientX, ev.clientY); });
+  svg.addEventListener('pointerleave', () => { hideTip(); hx.setAttribute('visibility','hidden'); hd.setAttribute('visibility','hidden'); });
+}
+
+function drawNavTab(f){
+  const c = state.card, box = document.getElementById('fc-chart'), s = D.series[f.id];
+  document.getElementById('fc-badge').className = 'fc-badge'; document.getElementById('fc-badge').textContent = '';
+  document.getElementById('fc-events').hidden = true;
+  const kztView = c.mode==='kzt' || f.ccy==='KZT';
+  const unit = kztView ? kztUnit(f.nav_kzt || 1e9) : [1e6, 'млн ' + (CCY_SIGN[f.ccy] || f.ccy)];
+  const bridge = document.getElementById('fc-bridge'), perName = (CARD_PER.find(([k]) => k===c.period) || [, , ''])[2];
+  document.getElementById('fc-navper').textContent = `за ${perName}${f.ccy==='KZT' ? ', млн ₸' : ', млн ' + (CCY_SIGN[f.ccy] || f.ccy)}`;
+  if(!(s && s.n)){
+    // No daily net assets from the manager: the monthly figure (manager or National Bank), in tenge.
+    // the manager reports in tenge; a currency fund in its own currency is shown at the NBRK rate of the month end
+    const mEnd = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0,10); };
+    const nm = f.nav_months.map(([m, v]) => { const d = mEnd(m); return {t:t0(d), d, v: kztView ? v : v / rateAtT(f.ccy, t0(d))}; });
+    // the selected period, as on the daily charts; month ends 28-31 days apart, so allow a few days
+    const pStart = nm.length ? periodStart(nm.at(-1).t, c.period) : 0, vis = nm.filter(p => p.t >= pStart - 3*DAY);
+    const W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = 16, PT = 14, PB = 26, n = vis.length;
+    if(n < 2){ box.innerHTML = '<div class="empty">Нет данных о СЧА.</div>'; bridge.innerHTML = '<div class="fc-sub">Нет данных о СЧА.</div>'; return; }
+    let lo = Math.min(...vis.map(p => p.v)), hi = Math.max(...vis.map(p => p.v)); const pad = (hi-lo)*0.1 || hi*0.05; lo -= pad; hi += pad;
+    // points by date, so a missing month stays a gap in time
+    const tA = vis[0].t, tB = vis.at(-1).t, XT = t => PL + (W-PL-PR)*(t-tA)/(tB-tA), X = i => XT(vis[i].t), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
+    const gap = i => i > 0 && vis[i].t - vis[i-1].t > 45*DAY, partial = pStart < nm[0].t - 3*DAY;
+    let svg = `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="СЧА по месяцам">`;
+    const mu = kztView ? kztUnit(hi) : (hi < 1e6 ? [1e3, 'тыс. ' + (CCY_SIGN[f.ccy] || f.ccy)] : [1e6, 'млн ' + (CCY_SIGN[f.ccy] || f.ccy)]), tk = niceTicks(lo, hi, 4), md = tickDec(tk, mu[0]); tk.forEach((t,j) => svg += `<line class="grid" x1="${PL}" x2="${W-PR}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${PL-8}" y="${Y(t)+4}" text-anchor="end">${nf(md).format(t/mu[0])}</text>` + (j===tk.length-1 ? `<text x="${PL+4}" y="${Y(t)-5}">${mu[1]}</text>` : ''));
+    // axis: years at 1 January over long periods; month ends over a year or less
+    const short = tB - tA <= 400*DAY, step = ({'3m':1,'6m':1,'1y':2}[c.period] || 3) * (W < 600 ? 2 : 1), lab = (x, t) => x > PL + 12 && x < W - PR - 12 ? `<text x="${x}" y="${H-6}" text-anchor="middle">${t}</text>` : '';
+    if(short) vis.forEach((p,i) => { const mi = +p.d.slice(5,7); if((n-1-i) % step === 0) svg += lab(X(i), mi === 1 ? p.d.slice(0,4) : p.d.slice(5,7)+'.'+p.d.slice(2,4)); });
+    else for(let y = +vis[0].d.slice(0,4) + 1; y <= +vis.at(-1).d.slice(0,4); y++){ const x = XT(Date.UTC(y, 0, 1)); svg += `<line class="grid" x1="${x}" x2="${x}" y1="${PT}" y2="${H-PB}" stroke-dasharray="2 3"/>` + lab(x, y); }
+    // solid line between consecutive months; a dashed one across a month with no data
+    svg += `<path d="${vis.map((p,i) => (i && !gap(i) ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('')}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+    vis.forEach((p,i) => { if(gap(i)) svg += `<line x1="${X(i-1)}" y1="${Y(vis[i-1].v)}" x2="${X(i)}" y2="${Y(p.v)}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7"/>`; });
+    if(n <= 14) vis.forEach((p,i) => svg += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="2.5" fill="var(--accent)"/>`);
+    // payouts and redemptions: a dot on the point of the month they fall in
+    const evM = e => e.d.slice(0,7), mEv = (f.events||[]).filter(e => (e.k==='pay' || e.k==='redeem'));
+    vis.forEach((p,i) => { for(const e of mEv.filter(e => evM(e) === p.d.slice(0,7))) svg += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="4.5" fill="var(${e.k==='pay' ? '--s3' : '--s4'})" stroke="var(--surface)" stroke-width="2"/>`; });
+    svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
+    box.innerHTML = svg;
+    // client flow of each month from the monthly unit count: change in units × unit price at the month end (fund currency)
+    const UM = new Map((f.units_m||[]).map(([m, u, px]) => [m, {u, px}])), sgn = CCY_SIGN[f.ccy] || f.ccy;
+    const flowM = mk => { const a = UM.get(mk), pm = new Date(Date.UTC(+mk.slice(0,4), +mk.slice(5)-2, 1)).toISOString().slice(0,7), b = UM.get(pm);
+      return a && b ? (a.u - b.u) * a.px : null; };
+    hover(box.querySelector('svg'), W, PL, PR, n, i => { const p = vis[i], mk = p.d.slice(0,7), fm = flowM(mk);
+      let h = `<div class="td">${MON_FULL[+mk.slice(5)-1]} ${mk.slice(0,4)}</div><div class="r"><span>СЧА на конец месяца</span><b>${nf(md === 0 && mu[0] === 1e6 ? 1 : 2).format(p.v/mu[0])} ${mu[1]}</b></div>`;
+      if(fm != null && Math.abs(fm) >= 1) h += `<div class="r"><span>${fm >= 0 ? 'приток денег клиентов' : 'отток денег клиентов'}</span><b class="${cls(fm)}">${fm >= 0 ? '+' : '−'}${nf(Math.abs(fm) < 1e6 ? 0 : 1).format(Math.abs(fm) < 1e6 ? Math.abs(fm) : Math.abs(fm)/1e6)}${Math.abs(fm) < 1e6 ? '' : ' млн'} ${sgn}</b></div>`;
+      return {html: h + mEv.filter(e => evM(e) === mk).map(e => `<div class="e">${/^Выкуп паёв в окне/.test(e.t) ? '' : dmy(e.d) + ' · '}${esc(e.t)}</div>`).join(''), y: Y(p.v), x: X(i)}; }, vis.map((p,i) => X(i)));
+    document.getElementById('fc-legend').innerHTML = `<span>СЧА на конец месяца, ${mu[1]} — ${esc(f.nav_months_src)}${kztView ? '' : '; пересчёт из тенге по курсу НБРК на конец месяца'}</span>`
+      + (vis.some((p,i) => gap(i)) ? `<span><svg width="18" height="10" aria-hidden="true"><line x1="1" y1="5" x2="17" y2="5" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>нет данных за месяц</span>` : '')
+      + (partial ? `<span>данные с ${dmy(nm[0].d)}</span>` : '')
+      + (mEv.some(e => e.k==='pay' && e.d > vis[0].d && e.d <= vis.at(-1).d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s3)"/></svg>выплата дохода</span>' : '')
+      + (mEv.some(e => e.k==='redeem' && e.d > vis[0].d && e.d <= vis.at(-1).d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s4)"/></svg>выкуп паёв</span>' : '');
+    const uc = f.units_const;
+    if(!uc && (f.units_m||[]).length > 1){
+      // Monthly units known (checked against the Central Depository): flows = Σ change in units × month-end price.
+      const um = f.units_m, endT = t0(mEnd(um.at(-1)[0])), st = periodStart(endT, c.period);
+      const pr = um.filter(([m]) => t0(mEnd(m)) >= st), a0 = pr[0], a1 = pr.at(-1);
+      if(!a0 || a0 === a1){ bridge.innerHTML = '<div class="fc-sub">Для этого периода месячных данных мало.</div>'; return; }
+      const navC = ([m, u, px]) => u * px;
+      let fl = 0; for(let i = 1; i < pr.length; i++) fl += (pr[i][1] - pr[i-1][1]) * pr[i][2];
+      const paidC = (f.divs||[]).filter(x => x.ex > mEnd(a0[0]) && x.ex <= mEnd(a1[0])).reduce((s2, x) => { const u = (pr.findLast(([m]) => mEnd(m) < x.ex) || a0)[1]; return s2 + x.amount*u; }, 0);
+      const dN = navC(a1) - navC(a0), big = Math.max(Math.abs(dN), Math.abs(fl)) >= 1e6, K = big ? [1e6, 'млн '] : [1e3, 'тыс. '];
+      document.getElementById('fc-navper').textContent = `с ${dmy(mEnd(a0[0]))} по ${dmy(mEnd(a1[0]))}, ${K[1]}${sgn}`;
+      drawBridge(bridge, [fl, dN - fl + paidC, paidC, dN], K[0], `СЧА на конец месяца: ${nf(1).format(navC(a0)/K[0])} → ${nf(1).format(navC(a1)/K[0])} ${K[1]}${sgn}`,
+        `Число паёв на конец каждого месяца = СЧА из отчётов УК ÷ цена пая${f.ccy !== 'KZT' ? ' ÷ курс НБРК' : ''}; месяцы, когда оно менялось, совпадают со статистикой Центрального депозитария. Приток — изменение числа паёв × цена пая на конец месяца: день сделки внутри месяца неизвестен, поэтому сумма приблизительная. Доход фонда — остальное изменение СЧА.`, f.pay_pol);
+      return;
+    }
+    if(!uc){ bridge.innerHTML = '<div class="fc-sub">Разбор не показываем: УК не публикует ежедневную СЧА, а по месячным данным приток и доход фонда не разделить надёжно.</div>'; return; }
+    // The number of units did not change, so there were no client flows: change = fund income − payouts.
+    // In the fund's currency, over the selected period, from month ends inside the checked range.
+    const inR = nm.filter(p => p.d >= uc.from && p.d <= uc.to), endT = inR.length ? inR.at(-1).t : 0;
+    const pr = inR.filter(p => p.t >= periodStart(endT, c.period)), q0 = pr[0], q1 = pr.at(-1);
+    if(!q0 || q0 === q1){ bridge.innerHTML = '<div class="fc-sub">Для этого периода месячных данных мало.</div>'; return; }
+    const inCcy = p => kztView && f.ccy !== 'KZT' ? p.v / rateAtT(f.ccy, p.t) : p.v;
+    const paidM = (f.divs||[]).filter(x => x.ex > q0.d && x.ex <= q1.d).reduce((a,x) => a + x.amount*uc.n, 0);
+    const dNm = inCcy(q1) - inCcy(q0), smallK = Math.max(Math.abs(dNm), paidM) < 1e6 ? [1e3, 'тыс. '] : [1e6, 'млн '], sg = CCY_SIGN[f.ccy] || f.ccy;
+    document.getElementById('fc-navper').textContent = `с ${dmy(q0.d)} по ${dmy(q1.d)}, ${smallK[1]}${sg}`;
+    drawBridge(bridge, [0, dNm + paidM, paidM, dNm], smallK[0], `СЧА на конец месяца: ${nf(1).format(inCcy(q0)/smallK[0])} → ${nf(1).format(inCcy(q1)/smallK[0])} ${smallK[1]}${sg}`,
+      `Притока и оттока не было: число паёв с ${dmy(uc.from)} по ${dmy(uc.to)} не менялось — ${uc.n} паёв (СЧА из отчётов УК ÷ цена пая${uc.gap ? '; нет данных за ' + uc.gap : ''}). Выплаты — ${uc.n} паёв × сумма на пай. Доход фонда — остальное изменение СЧА${f.ccy !== 'KZT' ? '; СЧА пересчитана из тенге по курсу НБРК на конец месяца' : ''}.`, f.pay_pol);
+    return;
+  }
+  const P = cardPoints(f, c.period), badSet = new Set(s.nbad || []), pts = P.pts.filter(p => p.navF != null && !badSet.has(p.d)), n = pts.length;
+  const navV = p => kztView && f.ccy!=='KZT' ? p.navF * p.rate : p.navF;
+  const W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = W < 600 ? 56 : 96, PT = 16, PB = 26;
+  let lo = Math.min(...pts.map(navV)), hi = Math.max(...pts.map(navV)); const pad = (hi-lo)*0.1 || hi*0.05; lo -= pad; hi += pad;
+  const X = i => PL + (W-PL-PR)*i/Math.max(1, n-1), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
+  let svg = `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="СЧА фонда">`;
+  const tk = niceTicks(lo, hi, 4), td = tickDec(tk, unit[0]); tk.forEach((t,j) => svg += `<line class="grid" x1="${PL}" x2="${W-PR}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${PL-8}" y="${Y(t)+4}" text-anchor="end">${nf(td).format(t/unit[0])}</text>` + (j===tk.length-1 ? `<text x="${PL+4}" y="${Y(t)-5}">${unit[1]}</text>` : ''));
+  svg += monthLabels(pts, X, H, W, c.period);
+  svg += `<path d="${pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(navV(p)).toFixed(1)).join('')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  for(const e of (f.events||[])){ if((e.k!=='pay' && e.k!=='redeem') || e.m || e.d <= pts[0].d) continue; const i = pts.findIndex(p => p.d >= e.d); if(i < 0) continue;
+    svg += `<circle cx="${X(i)}" cy="${Y(navV(pts[i]))}" r="4.5" fill="var(${e.k==='pay' ? '--s3' : '--s4'})" stroke="var(--surface)" stroke-width="2"/>`; }
+  const lp = pts[n-1];
+  svg += `<circle cx="${X(n-1)}" cy="${Y(navV(lp))}" r="3.5" fill="var(--accent)"/><text class="lbl" x="${X(n-1)+8}" y="${Y(navV(lp))+4}" style="fill:var(--accent)">${nf(navV(lp)/unit[0] < 10 ? 2 : 1).format(navV(lp)/unit[0])}${W < 600 ? '' : ' ' + unit[1]}</text>`;
+  svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
+  box.innerHTML = svg;
+  for(let i = 1; i < n; i++){ const a = pts[i-1], b2 = pts[i]; b2.flow = a.units!=null && b2.units!=null ? (b2.units - a.units)*b2.px : null; }
+  // monthly client flows for the tooltip; months containing a suspect day are not shown
+  const MON = new Map(); pts.forEach((p,i) => { if(i && p.flow != null) MON.set(p.d.slice(0,7), (MON.get(p.d.slice(0,7)) || 0) + p.flow); });
+  const badM = new Set(P.bad.map(d => d.slice(0,7)));
+  const um = v => nf(Math.abs(v) < 1e7 ? 2 : 1).format(Math.abs(v)/1e6);
+  hover(box.querySelector('svg'), W, PL, PR, n, i => { const p = pts[i], mk = p.d.slice(0,7), mv = MON.get(mk);
+    const row = (k, v, cc='') => `<div class="r"><span>${k}</span><b class="${cc}">${v}</b></div>`;
+    let h = `<div class="td">${dmy(p.d)}</div>` + row('СЧА', `${nf(2).format(navV(p)/unit[0])} ${unit[1]}`) + (kztView && f.ccy!=='KZT' ? row('', `${nf(2).format(p.navF/1e6)} млн ${CCY_SIGN[f.ccy]}`) : '');
+    if(badM.has(mk)) h += `<div class="h">${MON_FULL[+mk.slice(5)-1]} ${mk.slice(0,4)}</div><div class="e">В этом месяце в данных УК есть ненадёжное значение СЧА — приток не показываем.</div>`;
+    else if(mv != null) h += `<div class="h">${MON_FULL[+mk.slice(5)-1]} ${mk.slice(0,4)}${mk===pts[0].d.slice(0,7) || mk===lp.d.slice(0,7) ? ' (часть месяца в периоде)' : ''}</div>` + row(mv >= 0 ? 'приток денег клиентов' : 'отток денег клиентов', `${mv>=0?'+':'−'}${um(mv)} млн ${CCY_SIGN[f.ccy]}`, cls(mv));
+    const pv = (f.events||[]).filter(e => (e.k==='pay' || e.k==='redeem') && !e.m && e.d > pts[Math.max(0,i-1)].d && e.d <= p.d);
+    return {html: h + pv.map(e => `<div class="e">${esc(e.t)}</div>`).join(''), y: Y(navV(p)), x: X(i)}; });
+  document.getElementById('fc-legend').innerHTML = ((f.events||[]).some(e => e.k==='pay' && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s3)"/></svg>выплата дохода — СЧА уменьшается на сумму выплаты</span>' : '')
+    + ((f.events||[]).some(e => e.k==='redeem' && !e.m && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s4)"/></svg>выкуп паёв</span>' : '')
+    + '<span>СЧА — стоимость активов фонда за вычетом обязательств, по данным УК. При наведении — приток денег клиентов за месяц.</span>';
+  // breakdown in the fund's currency: change = client flows + fund income − payouts
+  if(P.bad.length){ bridge.innerHTML = `<div class="fc-sub">Разбор не показываем: в данных УК за этот период есть ненадёжные значения СЧА${P.bad.length <= 3 ? ' (' + P.bad.map(dmy).join(', ') + ')' : ''} — число паёв за день резко меняется и на следующий день возвращается. Что именно не так — в замечаниях к данным.</div>`; return; }
+  const p0 = pts[0], dN = lp.navF - p0.navF, fl = pts.slice(1).reduce((a,p) => a + (p.flow || 0), 0);
+  let paid = 0; const sd = (s.d||[]).map(([e,a]) => [e,a]);
+  for(let i = 1; i < n; i++) for(const [e,a] of sd) if(e > pts[i-1].d && e <= pts[i].d) paid += a * pts[i-1].units;
+  const inc = dN - fl + paid;
+  drawBridge(bridge, [fl, inc, paid, dN], 1e6, `СЧА: ${nf(1).format(p0.navF/1e6)} → ${nf(1).format(lp.navF/1e6)} млн ${CCY_SIGN[f.ccy]}, с ${dmy(p0.d)}`,
+    'Приток считаем по изменению числа паёв (СЧА ÷ цена пая); доход фонда — остальное изменение СЧА с учётом выплат.', f.pay_pol);
+}
+
+// Bridge of the change in net assets: client flows + fund income − payouts = change. Values in the fund's currency, shown in units of k.
+function drawBridge(bridge, [fl, inc, paid, dN], k, foot, sub, pol = null){
+  // a zero is shown as 0, not +0,0; no payout row where the fund rules do not provide for payouts
+  const m1 = v => v === 0 ? '0' : (v >= 0 ? '+' : '−') + nf(1).format(Math.abs(v)/k);
+  const rowsB = [['Приток денег клиентов', fl, fl >= 0 ? '--pos' : '--neg'], ['Доход фонда', inc, inc >= 0 ? '--accent' : '--neg'],
+    ...(pol === 'none' && !paid ? [] : [['Выплаты пайщикам', -paid, '--faint']]), ['Изменение СЧА', dN, '--ink']];
+  const last = rowsB.length - 1;
+  if(!paid && pol === 'disc') sub += ' Выплаты пайщикам 0: правила разрешают выплаты по решению УК, за период выплат не было.';
+  if(!paid && pol === 'none') sub += ' Выплаты пайщикам не предусмотрены правилами фонда.';
+  const bw = Math.max(280, bridge.clientWidth || 360), rh = 30, bh = rowsB.length*rh + 34, lw = Math.min(150, bw*0.42), x1a = bw - 56;
+  const mn = Math.min(0, ...rowsB.map(r => r[1])), mx = Math.max(0, ...rowsB.map(r => r[1])), XB = v => lw + (x1a - lw)*(v - mn)/((mx - mn) || 1);
+  let b = `<svg class="fchart" viewBox="0 0 ${bw} ${bh}" role="img" aria-label="Разбор изменения СЧА">`;
+  rowsB.forEach(([k, v, col], i) => { const y = 6 + i*rh + (i===last ? 10 : 0), a = XB(Math.min(0,v)), z = XB(Math.max(0,v));
+    if(i===last) b += `<line x1="0" x2="${bw}" y1="${y-6}" y2="${y-6}" stroke="var(--line)"/>`;
+    b += `<text x="0" y="${y+15}" style="font:${i===last?600:400} 12.5px Archivo,sans-serif;fill:var(--${i===last?'ink':'muted'})">${k}</text><rect x="${a.toFixed(1)}" y="${y+4}" width="${Math.max(2, z-a).toFixed(1)}" height="16" rx="3" fill="var(${col})" opacity="${i===last ? .85 : .7}"/><text x="${bw}" y="${y+16}" text-anchor="end" style="font:600 13px Archivo,sans-serif;fill:var(--ink)">${m1(v)}</text>`; });
+  b += `<line x1="${XB(0)}" x2="${XB(0)}" y1="2" y2="${bh-22}" stroke="var(--line-strong)"/><text x="0" y="${bh-4}" style="font:11.5px Archivo,sans-serif;fill:var(--faint)">${foot}</text></svg>`;
+  bridge.innerHTML = b + `<div class="fc-sub">${sub}</div>`;
+}
+
+document.querySelector('#funds tbody').addEventListener('click', e => {
+  const card = e.target.closest('.card'); if(!card) return;
+  const b = e.target.closest('button'); const c = state.card;
+  if(e.target.closest('summary')){ c.notesOpen = !e.target.closest('details').open; return; }
+  if(!b || b.disabled) return;
+  const sg = b.closest('[data-seg]');
+  if(sg?.dataset.seg==='cper') c.period = b.dataset.v;
+  else if(sg?.dataset.seg==='cmode') c.mode = b.dataset.v;
+  else if(sg?.dataset.seg==='ctab') c.tab = b.dataset.v;
+  else if(b.dataset.act==='fx') c.fx = !c.fx;
+  else if(b.dataset.act==='pays') c.allPay = !c.allPay;
+  else if(b.dataset.act==='reds') c.allRed = !c.allRed;
+  else return;
+  renderCard(BY[state.open]);
+});
+
+/* ---------- compare ---------- */
+function renderComparePick(){
+  const groups = Object.keys(CAT).map(cat => {
+    const items = F.filter(f => f.cat===cat && D.series[f.id]).map(f => { const i = state.cmp.ids.indexOf(f.id); const full = state.cmp.ids.length >= 5 && i < 0;
+      return `<label class="pick"><input type="checkbox" data-cmp="${f.id}" ${i>=0?'checked':''} ${full?'disabled':''}><span class="sw" style="background:${i>=0 ? SERIES_COLORS[i] : 'transparent'}; border:1px solid ${i>=0 ? 'transparent' : 'var(--line-strong)'}"></span><span>${esc(f.name)}</span><span class="ccy">${f.ccy}</span></label>`; }).join('');
+    return items ? `<div class="pickgrp">${CAT[cat]}</div>${items}` : '';
+  }).join('');
+  document.getElementById('cmp-pick').innerHTML = `<div class="csub" style="margin:0 6px 6px">Выберите до 5 фондов · выбрано ${state.cmp.ids.length}</div>${groups}`;
+}
+document.getElementById('cmp-pick').addEventListener('change', e => { const id = e.target.dataset.cmp; if(!id) return; const a = state.cmp.ids; e.target.checked ? a.push(id) : a.splice(a.indexOf(id), 1); renderCompare(); });
+function renderCompare(){
+  renderComparePick();
+  const c = state.cmp, el = document.getElementById('cmp-main');
+  if(!c.ids.length){ el.innerHTML = '<div class="empty">Выберите фонды слева: до пяти, из любых категорий.</div>'; return; }
+  const ends = c.ids.map(id => { const s = seriesOf(id); return s.start + (s.p.length-1)*DAY; }); const end = Math.min(...ends);
+  const idx = c.ids.map(id => fundIndex(id, c.period, c.mode, end));
+  const from = Math.max(...idx.map(x => x.from));
+  const lines = c.ids.map((id, i) => ({name:BY[id].name, short:BY[id].name.split(' ')[0], color:SERIES_COLORS[i], pts:fundIndex(id, c.period, c.mode, end).pts.filter(p => p[0] >= from).map((p, j, arr) => [p[0], p[1]/arr[0][1]*100])}));
+  const nFunds = lines.length;
+  if(c.base) lines.push({...BENCH.base, short:'Ставка', pts:baseRateIndex(from, end)});
+  // fund colours take the palette, so here the dollar line is grey like the base rate
+  const benchOver = {usd:{color:'var(--bench)'}};
+  if(c.usd) lines.push({...BENCH.usd, ...benchOver.usd, short:'USD', pts:usdIndex(from, end)});
+  const startNote = from > periodStart(end, c.period) ? `<div class="csub">Период сокращён до ${dmy(new Date(from).toISOString())}: самый молодой из выбранных фондов начинается с этой даты.</div>` : '';
+  const rows = c.ids.map((id, i) => { const f = BY[id]; return `<tr><td><span class="cat"><span class="sw" style="background:${SERIES_COLORS[i]}"></span></span> ${esc(f.name)} <span class="dim">${esc(f.manager)}</span></td><td><span class="ccy">${f.ccy}</span></td>${PER.map(([k]) => { const r = ret(f,k,c.mode); return `<td class="num ${cls(r?.c)}" title="${r ? pct(r.a)+' годовых по АРРФР' : ''}">${pct(r?.c)}</td>`; }).join('')}</tr>`; }).join('');
+  const inf = D.inflation ? `<tr><td class="dim">Инфляция, 12 мес. (НБРК, ${dmy(D.inflation.date)})</td><td></td>${PER.map(([k]) => `<td class="num dim">${k==='1y' ? pct(D.inflation.annual/100) : ''}</td>`).join('')}</tr>` : '';
+  el.innerHTML = `
+    <div class="ctitle"><span>Рост с начала периода = 100</span><span class="ctl">${seg('xper', PER.map(([k,n]) => [k,n]), c.period)}${seg('xmode', [['kzt','в тенге'],['fund','в валюте фондов']], c.mode)}</span></div>
+    ${startNote}
+    <svg class="chart" id="x-line" role="img" aria-label="Сравнение фондов"></svg>
+    <div class="legend">${legendHtml(lines.slice(0, nFunds), c, 'data-xbench', '', benchOver)}</div>
+    ${c.mode==='fund' && new Set(c.ids.map(id => BY[id].ccy)).size > 1 ? '<div class="csub" style="margin-top:8px">Фонды в разных валютах: в режиме «в валюте фондов» их линии несопоставимы, сравнивайте в тенге.</div>' : ''}
+    <div class="minwrap"><table class="mini"><thead><tr><th>Фонд</th><th>Вал.</th>${PER.map(([,n]) => `<th class="num">${n}</th>`).join('')}</tr></thead><tbody>${rows}${inf}</tbody></table></div>`;
+  lineChart(document.getElementById('x-line'), lines, {h:320});
+}
+document.getElementById('cmp-main').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return; const sg = b.closest('[data-seg]');
+  if(sg?.dataset.seg==='xper') state.cmp.period = b.dataset.v;
+  else if(sg?.dataset.seg==='xmode') state.cmp.mode = b.dataset.v;
+  else if(b.dataset.xbench) state.cmp[b.dataset.xbench] = !state.cmp[b.dataset.xbench];
+  renderCompare();
+});
+
+/* ---------- tabs, theme ---------- */
+function openTab(name){ document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===name)); document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('active', p.id==='panel-'+name)); if(name==='compare') renderCompare(); }
+document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if(t) openTab(t.dataset.tab); });
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.themeBtn; if(v) document.documentElement.setAttribute('data-theme', v); else document.documentElement.removeAttribute('data-theme');
+  document.querySelectorAll('[data-theme-btn]').forEach(x => x.classList.toggle('active', x===b));
+  if(state.open) renderCard(BY[state.open]);
+}));
+document.querySelectorAll('[data-utc]').forEach(el => { const d = new Date(el.dataset.utc); if(!isNaN(d)) el.textContent = d.toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Almaty'}) + ' (Алматы)'; });
+window.addEventListener('resize', () => { if(state.open) renderCard(BY[state.open]); });
+
+function renderAll(){ renderFilters(); renderKpis(); renderTable(); }
+renderPeriodSeg(); renderAll();
+</script>

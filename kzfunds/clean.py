@@ -15,6 +15,7 @@ class Cleaned:
     data: pd.DataFrame
     dropped: list[str] = field(default_factory=list)  # why each broken row went
     jumps: list[dict] = field(default_factory=list)
+    fixed: list[dict] = field(default_factory=list)  # prices replaced, with the published value
 
 
 def window_start(today: date | None = None) -> date:
@@ -48,7 +49,36 @@ def clean(raw: pd.DataFrame, today: date | None = None) -> Cleaned:
     df = df.sort_values("date").drop_duplicates("date", keep="last")
     df = df[df["date"] >= window_start(today)].reset_index(drop=True)
 
-    return Cleaned(df, dropped, find_jumps(df))
+    df, fixed = fix_rounded(df)
+    return Cleaned(df, dropped, find_jumps(df), fixed)
+
+
+def fix_rounded(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
+    """A unit price published as a whole number between precise neighbours is
+    a rounded figure. When the units outstanding (net assets / price) are the
+    same the day before and the day after, the true price is that day's net
+    assets divided by those units - net assets carry far more digits, so even
+    a rounded net assets figure gives the price to 1e-5."""
+    if len(df) < 3:
+        return df, []
+    na = df["net_assets"] if df["net_assets"].notna().any() else df["net_assets_kzt"]
+    p = df["unit_price"]
+    fixed = []
+    for i in range(1, len(df) - 1):
+        v = p.iat[i]
+        whole = abs(v - round(v)) < 1e-9 and v >= 10
+        precise = all(abs(p.iat[j] - round(p.iat[j], 3)) > 1e-9 for j in (i - 1, i + 1))
+        if not (whole and precise) or na.iloc[i - 1:i + 2].isna().any():
+            continue
+        u0, u2 = na.iat[i - 1] / p.iat[i - 1], na.iat[i + 1] / p.iat[i + 1]
+        if abs(u0 / u2 - 1) > 1e-4:
+            continue  # units changed around that day: the price cannot be rebuilt
+        true = na.iat[i] / u0
+        if abs(true / v - 1) < 1e-6 or abs(true / v - 1) > 0.02:
+            continue
+        fixed.append({"date": df["date"].iat[i].isoformat(), "from": float(v), "to": float(true)})
+        df.loc[df.index[i], "unit_price"] = true
+    return df, fixed
 
 
 def find_jumps(df: pd.DataFrame, threshold: float | None = None) -> list[dict]:

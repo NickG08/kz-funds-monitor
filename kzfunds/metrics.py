@@ -1,0 +1,1159 @@
+"""Everything the page shows per fund, computed from the stored data.
+
+Returns are the growth of the unit price over a period, not annualised
+(as investfunds.ru and the Bank of Russia show them); the annualised figure
+by the Kazakh regulator's formula ((P1/P2 - 1) / N * 365, ARDFM resolution
+No. 259) goes alongside for comparison with the managers' own sites. For a
+period of exactly one year the two coincide.
+
+Periods run back from the fund's latest published price. The start price is
+the last one published on or before the start date; a fund younger than the
+period gets no figure.
+
+Tenge figures use the NBRK rate set for the day after the price date: that
+is the rate the managers themselves use (checked on Halyk, BCC and Freedom,
+1 124 days, 100% match).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from pathlib import Path
+
+import pandas as pd
+
+from kzfunds import clean, config, coverage, db
+from kzfunds.funds import FUNDS, Fund, CATEGORY_NOTES
+
+PERIODS = {"1m": 1, "3m": 3, "6m": 6, "ytd": None, "1y": 12, "3y": 36}
+KASE_STALE_DAYS = 30
+
+
+@dataclass
+class Context:
+    nav: pd.DataFrame
+    rates: pd.DataFrame  # index: price date, columns USD, EUR (rate set for the next day)
+    nb: pd.DataFrame
+    quotes: pd.DataFrame
+    cov: pd.DataFrame
+    divs: pd.DataFrame  # KASE payout notices
+
+
+# Net assets from the managers' monthly reports ("на 01.MM.YYYY"), for funds whose own sites give
+# no daily net assets. Only readings where assets - liabilities = net assets, and that agree with the
+# National Bank where both exist. Source file per row in the CSV.
+def _uk_reports() -> dict:
+    path = Path(__file__).with_name("uk_reports.csv")
+    if not path.exists():
+        return {}
+    df = pd.read_csv(path)
+    return {fid: dict(zip(g["report_date"], g["net_assets_kzt"])) for fid, g in df.groupby("fund_id")}
+
+
+UK_REPORTS = _uk_reports()
+
+
+def load() -> Context:
+    nav = db.load_nav()
+    r = db.read("rates")
+    r["date"] = pd.to_datetime(r["date"])
+    # The rate published for D+1 belongs to prices dated D.
+    r = r.set_index("date").sort_index().shift(-1, freq="D")
+    nb = db.read("nb_nav")
+    q = db.read("quotes")
+    if not q.empty:
+        q = q.sort_values("fetched_at").groupby("kase").tail(1).set_index("kase")
+    divs = db.read("dividends")
+    return Context(nav, r, nb, q, coverage.build(), divs)
+
+
+def rate_on(ctx: Context, currency: str, d: date) -> float | None:
+    if currency == "KZT":
+        return 1.0
+    past = ctx.rates.loc[: pd.Timestamp(d), currency].dropna()
+    return float(past.iloc[-1]) if not past.empty else None
+
+
+def _start(end: date, months: int | None) -> date:
+    if months is None:
+        return date(end.year - 1, 12, 31)
+    return (pd.Timestamp(end) - pd.DateOffset(months=months)).date()
+
+
+def _at(s: pd.DataFrame, d: date) -> pd.Series | None:
+    past = s[s["date"] <= d]
+    return past.iloc[-1] if not past.empty else None
+
+
+def growth(ctx: Context, f: Fund, p0: pd.Series, p1: pd.Series, divs=()) -> tuple[float, float | None]:
+    """Bank of Russia formula: (P1 + sum of payouts) / P0 - 1, payouts taken as
+    cash, not reinvested - what the unitholder actually got. Payouts with
+    ex-date in (P0 date, P1 date]. In tenge each amount is converted at the
+    rate of its own date."""
+    d0, d1 = p0["date"], p1["date"]
+    paid = [(date.fromisoformat(x["ex"]), x["amount"]) for x in divs]
+    paid = [(d, a) for d, a in paid if d0 < d <= d1]
+    c = (p1["unit_price"] + sum(a for _, a in paid)) / p0["unit_price"] - 1
+    r0, r1 = rate_on(ctx, f.currency, d0), rate_on(ctx, f.currency, d1)
+    if not (r0 and r1):
+        return c, None
+    cash = sum(a * (rate_on(ctx, f.currency, d) or r1) for d, a in paid)
+    return c, (p1["unit_price"] * r1 + cash) / (p0["unit_price"] * r0) - 1
+
+
+def growth_usd(ctx: Context, p0: pd.Series, p1: pd.Series, divs=()) -> float | None:
+    """A tenge fund's growth in US dollars: the unit price and each payout converted
+    at the NBRK rate of its own date (the same rule as tenge for currency funds)."""
+    if "USD" not in getattr(ctx.rates, "columns", ()):
+        return None
+    d0, d1 = p0["date"], p1["date"]
+    r0, r1 = rate_on(ctx, "USD", d0), rate_on(ctx, "USD", d1)
+    if not (r0 and r1):
+        return None
+    paid = [(date.fromisoformat(x["ex"]), x["amount"]) for x in divs]
+    cash = sum(a / (rate_on(ctx, "USD", d) or r1) for d, a in paid if d0 < d <= d1)
+    return (p1["unit_price"] / r1 + cash) / (p0["unit_price"] / r0) - 1
+
+
+# The price taken for a period's start may be at most this many days older than
+# the start itself: covers the longest holiday breaks (New Year, Nauryz) of funds
+# that publish on working days only, while a quarterly or half-yearly fund gets a
+# dash for the periods shorter than its step instead of a months-old price.
+MAX_START_GAP = 7
+
+
+def returns(ctx: Context, f: Fund, s: pd.DataFrame, divs=()) -> dict:
+    out = {}
+    if s.empty:
+        return out
+    last = s.iloc[-1]
+    end = last["date"]
+    for key, months in PERIODS.items():
+        start = _start(end, months)
+        if s["date"].iloc[0] > start + timedelta(days=4):
+            out[key] = None
+            continue
+        p0 = _at(s, start)
+        if p0 is None or (start - p0["date"]).days > MAX_START_GAP:
+            out[key] = None
+            continue
+        days = (end - p0["date"]).days or 1
+        c, ck = growth(ctx, f, p0, last, divs)
+        out[key] = {
+            "c": c,
+            "a": c / days * 365,  # ARDFM formula, % a year
+            "ck": ck,
+            "ak": ck / days * 365 if ck is not None else None,
+            "from": p0["date"].isoformat(),
+            "days": days,
+        }
+        if f.currency == "KZT":
+            out[key]["cu"] = growth_usd(ctx, p0, last, divs)
+    return out
+
+
+def calendar_years(ctx: Context, f: Fund, s: pd.DataFrame, divs=()) -> list[dict]:
+    if s.empty:
+        return []
+    out = []
+    end_date = s["date"].iloc[-1]
+    for year in range(end_date.year - 2, end_date.year + 1):
+        a, b = date(year - 1, 12, 31), min(date(year, 12, 31), end_date)
+        if s["date"].iloc[0] > a + timedelta(days=4):
+            continue
+        p0, p1 = _at(s, a), _at(s, b)
+        if p0 is None or p1 is None or (a - p0["date"]).days > MAX_START_GAP or (b - p1["date"]).days > MAX_START_GAP:
+            continue
+        c, ck = growth(ctx, f, p0, p1, divs)
+        out.append({"year": year, "partial": b < date(year, 12, 31), "c": c, "ck": ck,
+                    **({"cu": growth_usd(ctx, p0, p1, divs)} if f.currency == "KZT" else {})})
+    return out
+
+
+def nav_kzt_series(ctx: Context, f: Fund, s: pd.DataFrame) -> pd.Series:
+    """Net assets in tenge per date, from the manager's own figures."""
+    if s.empty:
+        return pd.Series(dtype=float)
+    kzt = s["net_assets_kzt"].copy()
+    missing = kzt.isna() & s["net_assets"].notna()
+    if missing.any():
+        kzt[missing] = [
+            row["net_assets"] * (rate_on(ctx, f.currency, row["date"]) or float("nan"))
+            for _, row in s[missing].iterrows()
+        ]
+    return pd.Series(kzt.values, index=s["date"].values).dropna()
+
+
+def flows(ctx: Context, f: Fund, s: pd.DataFrame, nb: pd.DataFrame) -> dict:
+    """Net inflow, in tenge: the change in net assets less what the price change explains.
+    flow = NAV1 - NAV0 * P1/P0, in the fund's currency, then at the end date's rate."""
+    out = {}
+    own = s[s["net_assets"].notna()]
+    if len(own) > 1:
+        last = own.iloc[-1]
+        for key, months in (("1m", 1), ("1y", 12)):
+            p0 = _at(own, _start(last["date"], months))
+            if p0 is None or own["date"].iloc[0] > _start(last["date"], months) + timedelta(days=4):
+                continue
+            flow = last["net_assets"] - p0["net_assets"] * last["unit_price"] / p0["unit_price"]
+            rate = rate_on(ctx, f.currency, last["date"])
+            out[key] = {"v": flow * rate if rate else None, "src": "УК", "from": p0["date"].isoformat(),
+                        "to": last["date"].isoformat()}
+        return out
+    # No net assets on the manager's site: a month's flow from the National Bank's last two sheets.
+    if len(nb) >= 2 and not s.empty:
+        a, b = nb.iloc[-2], nb.iloc[-1]
+        da, dbb = date.fromisoformat(a["report_date"]) - timedelta(days=1), date.fromisoformat(b["report_date"]) - timedelta(days=1)
+        pa, pb = _at(s, da), _at(s, dbb)
+        if pa is not None and pb is not None and s["date"].iloc[0] <= da:
+            ra, rb = rate_on(ctx, f.currency, pa["date"]), rate_on(ctx, f.currency, pb["date"])
+            growth = (pb["unit_price"] * rb) / (pa["unit_price"] * ra)
+            out["1m"] = {"v": b["net_assets_kzt"] - a["net_assets_kzt"] * growth, "src": "НБ",
+                         "from": da.isoformat(), "to": dbb.isoformat()}
+    return out
+
+
+def kase_quote(ctx: Context, f: Fund, last: pd.Series | None) -> dict | None:
+    if not f.kase or ctx.quotes.empty or f.kase not in ctx.quotes.index:
+        return None
+    q = ctx.quotes.loc[f.kase]
+    if pd.isna(q.get("price")) or last is None:
+        return {"status": "нет сделок"}
+    deal = pd.to_datetime(q["last_deal_at"]).date() if pd.notna(q.get("last_deal_at")) else None
+    unit = last["unit_price"]
+    if q["quote_currency"] != f.currency:
+        unit *= rate_on(ctx, f.currency, last["date"]) or float("nan")
+    prem = q["price"] / unit - 1
+    age = (last["date"] - deal).days if deal else None
+    stale = age is None or age > KASE_STALE_DAYS
+    return {"price": float(q["price"]), "ccy": q["quote_currency"], "deal": deal.isoformat() if deal else None,
+            "prem": None if stale else prem, "status": f"последняя сделка {deal:%d.%m.%Y}" if stale and deal else "ok"}
+
+
+# Funds whose managers report returns "including dividends" but whose payouts are
+# not announced anywhere we can read: their price-only return may be understated.
+PAYOUTS_UNKNOWN: dict[str, str] = {}
+# Payouts announced on the manager's own site without the amount per unit.
+# ex: the register date; share: of the previous day's price where a source gives
+# it, else None - then the price drop on the ex-date is taken as the payout.
+MANUAL_PAYOUTS: dict[str, list] = {}
+# Confirmed absence of payouts, shown as a note.
+# Funds without payouts in the data, and why we are sure (rules, manager notices). Checked 27.11.2026.
+# "none": the fund rules do not provide for payouts. "disc": the rules let the manager pay at its
+# discretion and publish the decision, and since 10.2023 there were none: every KASE payout notice
+# of the manager since then (fhji_/bcci_/hfin_dividends_*, scans OCR-read) belongs to another fund.
+PAY_POLICY = {
+    "centras_kazn": "none", "centras_euro": "none", "centras_global": "none",
+    "std_prime": "none", "std_spif": "none", "forte_tabys": "none",
+    "halyk_bal": "disc", "halyk_persp": "disc", "halyk_kzbonds": "disc",
+    "alatau_harmoney": "disc", "alatau_dostar": "disc", "alatau_allem": "disc",
+    "bcc_elite": "disc", "bcc_wardat": "disc", "bcc_kasx": "disc", "bcc_mbm": "disc", "bcc_euro": "disc",
+}
+_DISC_KASE = ("правила фонда разрешают выплаты по решению УК, решение публикуется; с октября 2023 года выплат не было: "
+              "все уведомления {uk} о выплатах на KASE с тех пор относятся к другим фондам")
+PAYOUTS_NONE = {
+    "halyk_val": "выплата за 2023 год учтена (29.02.2024); по итогам 2024 года дивиденды не выплачивались "
+                 "(сообщение Halyk Finance на KASE 27.02.2025)",
+    "bcc_rb": "ежеквартальные выплаты были обязательными до июня 2025 года; с 05.06.2025 по новой редакции правил выплата — "
+              "право УК, а не обязанность. Последняя выплата — по реестру на 31.05.2025; после неё уведомлений о выплатах "
+              "на KASE нет, квартальных падений пая нет",
+    # the rules do not provide for payouts
+    "centras_kazn": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила 2025 года)",
+    "centras_euro": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила с 09.01.2026)",
+    "centras_global": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила с 09.01.2026)",
+    "std_prime": "выплаты не предусмотрены правилами фонда: «Фонд не выплачивает дивиденды»",
+    "std_spif": "выплаты не предусмотрены: на сайте УК — «Фонд не выплачивает дивиденды»",
+    "forte_tabys": "выплаты не предусмотрены: на сайте УК — «Выплаты дивидендов: не предусмотрены»",
+    # the manager may pay, but did not
+    "halyk_bal": _DISC_KASE.format(uk="Halyk Finance"),
+    "halyk_persp": _DISC_KASE.format(uk="Halyk Finance"),
+    "alatau_harmoney": _DISC_KASE.format(uk="Alatau City Invest"),
+    "alatau_dostar": _DISC_KASE.format(uk="Alatau City Invest"),
+    "alatau_allem": _DISC_KASE.format(uk="Alatau City Invest") + "; падения пая 10.04.2024, 07.04.2025 и 07.04.2026 "
+                    "совпадают с падениями harMONEY и doSTAR, у которых выплат нет, — это движения рынка",
+    "bcc_elite": _DISC_KASE.format(uk="BCC Invest") + "; последние выплаты фонда были в ноябре 2022 и мае 2023 года",
+    "bcc_wardat": _DISC_KASE.format(uk="BCC Invest"),
+    "bcc_kasx": _DISC_KASE.format(uk="BCC Invest") + "; на сайте УК: «Капитализация выплачиваемых дивидендов в состав активов фонда»",
+    "bcc_mbm": _DISC_KASE.format(uk="BCC Invest"),
+    "bcc_euro": _DISC_KASE.format(uk="BCC Invest"),
+    "halyk_kzbonds": "правила фонда разрешают выплаты по решению УК; фонд не на KASE, на сайте УК выплаты не упоминаются; "
+                     "регулярных падений пая, похожих на выплаты, нет (редкие падения на следующий день отыгрываются — переоценка)",
+}
+# Price jumps whose cause was found in the managers' reports.
+# A jump with a cause found and checked is an event, not a data issue: shown as a
+# note in the card and marked on the chart. (short label, full text)
+JUMP_CAUSES = {
+    ("alatau_dostar", "2024-06-21"): (
+        "распродажа российских акций",
+        "Пай упал на 24% за день: под выкуп паёв крупного пайщика УК продала российские акции "
+        "(РусГидро, МТС, ФосАгро, Газпром, Сбербанк) с большим дисконтом — после санкций США против "
+        "Мосбиржи 12.06.2024 рынок был неактивным. Число паёв в этот день не менялось; выкуп прошёл "
+        "15.07.2024, паёв стало почти вдвое меньше (9 288 → 4 944). Источник: отчёт УК за июнь 2024 г.",
+    ),
+}
+# Dated events found by research that the jump detector does not catch (moves
+# under its threshold) or that stay a question: (short, text, issue).
+FUND_EVENTS = {
+    # Changes of fund rules. Centras: the manager's own effective date. Freedom: date of the KASE notice
+    # (the manager's site is not reachable from here), effective date still to be checked.
+    ("forte_tabys", "2024-06-10"): (
+        "внеочередной выкуп паёв",
+        "Внеочередной выкуп паёв 10.06.2024 (сообщение ForteFinance от 07.06.2024). По отчётам УК СЧА на 31.05.2024 — "
+        "356 741 $, на 30.06.2024 — 295 602 $ при росте пая за июнь на 0,71%: из фонда ушло около 64 тыс. $ (≈18% паёв). "
+        "На графике сайта УК отток отражён датой 09.06.2024. На цену пая не повлиял. "
+        "По статистике Центрального депозитария за июнь 2024 года выкуплен 61 пай — те же ≈18% паёв.", False),
+    ("ffin_fixed", "2025-08-25"): (
+        "изменены правила фонда",
+        "Номинал пая переведён из тенге в доллары (1 000 000 ₸ → 5 000 $), сменился банк-кастодиан (АО «Bereke Bank»). "
+        "Изменения согласованы регулятором 16.06.2025; дата — сообщение KASE от 25.08.2025. На цену пая не повлияло.", False),
+    ("ffin_goodwill", "2025-08-25"): (
+        "сменился кастодиан",
+        "Банк-кастодиан фонда сменился на АО «Bereke Bank». Изменения правил согласованы регулятором 16.06.2025; "
+        "дата — сообщение KASE от 25.08.2025.", False),
+    ("centras_euro", "2026-01-09"): (
+        "изменены правила фонда",
+        "Валюта номинала пая сменилась с тенге на доллары (500 000 ₸ → 1 000 $). Новая редакция правил в силе с 09.01.2026 "
+        "(уведомление Сентрас Секьюритиз от 08.12.2025; согласовано регулятором 05.12.2025). Торги паями на KASE "
+        "приостанавливались с 08 по 12.01.2026. На цену пая не повлияло.", False),
+    ("centras_global", "2026-01-09"): (
+        "изменены правила фонда",
+        "Валюта номинала пая сменилась с тенге на доллары (200 000 ₸ → 400 $). Новая редакция правил в силе с 09.01.2026 "
+        "(уведомление Сентрас Секьюритиз от 08.12.2025; согласовано регулятором 05.12.2025). Торги паями на KASE "
+        "приостанавливались с 08 по 12.01.2026. На цену пая не повлияло.", False),
+    # Rule changes whose notices did not say what changed: content taken from comparing the editions
+    # before and after (rules files on the managers' sites and KASE).
+    ("centras_kazn", "2025-07-12"): (
+        "изменены правила фонда",
+        "Комиссия за управление выросла с 0,5% до 0,8% СЧА в год; комиссия за успех (25% дохода сверх 8% годовых) "
+        "отменена; сняты минимумы докупки (50 000 ₸) и размера фонда. Условия выкупа не изменились. Правила в силе "
+        "с 12.07.2025 (уведомление Сентрас Секьюритиз от 11.06.2025); содержание — по сравнению редакций 2023 и 2025 гг.",
+        False),
+    ("centras_euro", "2025-07-12"): (
+        "изменены правила фонда",
+        "Комиссия за управление выросла с 0,5% до 0,8% СЧА в год; комиссия за успех (25% дохода сверх 5% годовых "
+        "с поправкой на курс доллара) отменена; сняты минимумы докупки (50 000 ₸) и размера фонда. Условия выкупа "
+        "не изменились. Правила в силе с 12.07.2025 (уведомление Сентрас Секьюритиз от 11.06.2025); содержание — "
+        "по сравнению редакций 2023 и 2025 гг.", False),
+    ("std_euro", "2024-12-25"): (
+        "изменены правила фонда",
+        "Комиссия за управление (1% в год от среднегодовой СЧА) начисляется теперь только пока доходность пая с последней "
+        "выплаты дивидендов выше 4% годовых (раньше — всегда). Докупка — от 100 $ вместо 1 000 $; реинвестирование "
+        "дивидендов — по письменному заявлению. Порог комиссии за успех (5%) и дивиденды (1,25% СЧА в квартал) прежние. "
+        "Правила от 25.12.2024; содержание — по сравнению с редакцией от 22.12.2023.", False),
+    ("bcc_rb", "2025-06-05"): (
+        "изменены правила фонда",
+        "Главное изменение правил: обязательные ежеквартальные выплаты дивидендов (реестр на 28 февраля, 31 мая, "
+        "31 августа и 30 ноября) заменены выплатами по решению УК. После этого выплат не было — доход остаётся в фонде "
+        "и отражается в цене пая. Правила в силе с 05.06.2025 (новость BCC Invest от 05.05.2025).", False),
+    ("alatau_allem", "2024-02-12"): (
+        "изменены правила фонда",
+        "Правила изложены по новому шаблону регулятора. Изменились требования к биржевым фондам: вместо рейтинга S&P "
+        "для паёв фондов — ETF, ETC и ETN с рейтингом Morningstar не ниже 3 звёзд, а также ETF, повторяющие основные "
+        "фондовые индексы (до 100% активов). Комиссии (0,1–0,8% и 15% за успех), даты выкупа и скидка при выкупе "
+        "не изменились. Регистрация изменений регулятором 12.02.2024.", False),
+    ("ffin_goodwill", "2025-02-04"): (
+        "переоценка облигаций с плечом",
+        "Пай −3,3% за день: переоценка гособлигаций при кредитном плече ≈2,2 (облигаций вдвое больше "
+        "собственных средств фонда), поэтому движение цен облигаций удваивается. Структура портфеля "
+        "в феврале не менялась (данные Нацбанка).", False),
+    ("ffin_goodwill", "2025-03-12"): (
+        "закрытие плеча после повышения ставки",
+        "Пай −5,8% за день — на следующий день после повышения базовой ставки НБРК с 15,25% до 16,5% "
+        "(с 11.03.2025). В марте 2025 фонд закрыл заёмное финансирование: активы сократились с 1,9 до "
+        "0,8 млрд ₸, обязательства — с 1,0 млрд ₸ почти до нуля (Нацбанк, 01.03 и 01.04.2025). "
+        "Другие тенговые облигационные фонды в этот день почти не изменились.", False),
+    ("alatau_allem", "2024-09-16"): (
+        "«прочие доходы» +8,1%",
+        "Пай +8,1% за день без притока денег. По данным Нацбанка за сентябрь 2024 статья «прочие активы / "
+        "дебиторская задолженность» выросла на 489 млн ₸ (≈1 млн $); в отчётности УК за 2024 год — "
+        "«прочие доходы» 437,6 млн ₸. Состав этих активов УК не раскрывает.", True),
+    ("alatau_allem", "2025-01-29"): (
+        "«прочие доходы» +2,4%",
+        "Пай +2,4% за день. «Прочие активы» за январь 2025 +144 млн ₸ (Нацбанк); в отчётности УК "
+        "за 2025 год — «прочие доходы» 154,0 млн ₸.", True),
+}
+# Standing notes on how a fund worked, from research.
+FUND_NOTES = {
+    "udc_progress": "С марта 2024 года число паёв не меняется — 20 паёв (СЧА из отчётов УК ÷ цена пая): никто не "
+                    "покупал и не выкупал паи. Изменения СЧА — это доход фонда, курс доллара и выплаты дивидендов.",
+    "ffin_goodwill": "С 2023 года до марта 2025 года фонд работал с кредитным плечом 2,2–2,5: облигаций было "
+                     "в 2–2,5 раза больше собственных средств, остальное — заёмные деньги (по всей видимости, РЕПО). "
+                     "Поэтому в 2023–2025 годах пай колебался в 5–10 раз сильнее обычных облигационных фондов. "
+                     "В марте 2025 года плечо закрыто. Источник: структура активов фондов, Нацбанк.",
+}
+
+# Redemptions of units, Alatau City Invest funds (the only manager whose daily unit count we have and whose
+# extraordinary redemptions are announced). Each row is a fall in the number of units in our data on that day:
+# kind "window" — the regular quarterly window (15 Jan/Apr/Jul/Oct); "extra" — an extraordinary redemption by the
+# manager's decision (rules ch. 5, p. 54), with the notice or report that confirms it; "outside" — a fall outside
+# the windows that no notice, report, KASE or Telegram post explains (checked 25.11.2026). (fund, day, kind, units redeemed, units before, money out, source)
+REDEMPTIONS = [
+    ("alatau_allga", "2024-08-29", "outside", 45.0, 2164.01, 44842, "ежедневные данные УК"),
+    ("alatau_dostar", "2024-09-05", "outside", 109.0, 5290.07, 1109686, "ежедневные данные УК"),
+    ("alatau_dostar", "2026-11-05", "outside", 295.03, 3225.07, 3472986, "ежедневные данные УК"),
+    ("alatau_allem", "2024-01-15", "window", 94.22, 10766.51, 92177, "ежедневные данные УК"),
+    ("alatau_allem", "2024-01-29", "extra", 227.85, 10672.3, 223149, "отчёт УК за январь 2024: снижение активов «на фоне выхода пайщиков фонда»"),
+    ("alatau_allem", "2025-07-18", "extra", 75.44, 10447.98, 87147, "Alatau City Invest, сообщение от 17.07.2025"),
+    ("alatau_allem", "2026-10-15", "window", 81.0, 10372.54, 97194, "ежедневные данные УК"),
+    ("alatau_allga", "2024-01-15", "window", 505.84, 2669.85, 502731, "ежедневные данные УК"),
+    ("alatau_allga", "2024-10-15", "window", 747.82, 2119.01, 736215, "ежедневные данные УК"),
+    ("alatau_allga", "2024-11-27", "extra", 26.0, 1371.2, 25872, "Alatau City Invest, сообщение от 25.11.2024"),
+    ("alatau_allga", "2024-12-03", "extra", 56.0, 1345.2, 54309, "Alatau City Invest, сообщение от 29.11.2024"),
+    ("alatau_allga", "2025-01-15", "window", 386.95, 1289.2, 376722, "ежедневные данные УК"),
+    ("alatau_allga", "2025-07-18", "extra", 125.89, 939.51, 127790, "Alatau City Invest, сообщение от 17.07.2025"),
+    ("alatau_allga", "2025-08-29", "extra", 9.0, 813.61, 9383, "Alatau City Invest, сообщение от 28.08.2025"),
+    ("alatau_allga", "2025-09-02", "extra", 23.0, 804.61, 23801, "Alatau City Invest, сообщение от 29.08.2025"),
+    ("alatau_allga", "2025-09-19", "extra", 29.0, 781.61, 31160, "Alatau City Invest, сообщение от 18.09.2025"),
+    ("alatau_allga", "2025-12-30", "extra", 21.0, 752.61, 23402, "Alatau City Invest, сообщение от 29.12.2025"),
+    ("alatau_allga", "2026-01-15", "window", 54.0, 731.61, 60620, "ежедневные данные УК"),
+    ("alatau_allga", "2026-03-20", "extra", 10.0, 677.61, 10544, "Alatau City Invest, сообщение от 20.03.2026"),
+    ("alatau_allga", "2026-05-08", "extra", 20.0, 667.61, 23865, "Alatau City Invest, сообщение от 06.05.2026"),
+    ("alatau_allga", "2026-07-15", "window", 27.5, 647.61, 33501, "ежедневные данные УК"),
+    ("alatau_dostar", "2024-02-02", "extra", 840.0, 15034.76, 10674187, "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»"),
+    ("alatau_dostar", "2024-02-22", "extra", 780.0, 14194.76, 9826935, "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»"),
+    ("alatau_dostar", "2024-04-15", "window", 3876.0, 13414.76, 50017615, "ежедневные данные УК"),
+    ("alatau_dostar", "2024-04-19", "window", 251.0, 9538.76, 3252241, "ежедневные данные УК"),
+    ("alatau_dostar", "2024-07-15", "window", 4343.96, 9287.76, 43580308, "ежедневные данные УК"),
+    ("alatau_dostar", "2024-11-07", "extra", 115.0, 5181.07, 1191699, "Alatau City Invest, сообщение от 06.11.2024"),
+    ("alatau_dostar", "2024-11-27", "extra", 95.0, 5066.07, 991459, "Alatau City Invest, сообщение от 25.11.2024"),
+    ("alatau_dostar", "2024-12-24", "extra", 85.0, 4971.07, 902987, "Alatau City Invest, сообщение от 23.12.2024"),
+    ("alatau_dostar", "2025-02-07", "extra", 87.0, 4886.07, 931705, "Alatau City Invest, сообщение от 30.01.2025"),
+    ("alatau_dostar", "2025-02-12", "extra", 90.0, 4799.07, 959671, "Alatau City Invest, сообщение от 11.02.2025"),
+    ("alatau_dostar", "2025-04-01", "extra", 136.0, 4709.07, 1473187, "Alatau City Invest, сообщение от 31.03.2025"),
+    ("alatau_dostar", "2025-07-15", "window", 130.0, 4573.07, 1470364, "ежедневные данные УК"),
+    ("alatau_dostar", "2025-08-29", "extra", 137.0, 4443.07, 1578738, "Alatau City Invest, сообщение от 28.08.2025"),
+    ("alatau_dostar", "2025-09-10", "extra", 142.0, 4306.07, 1637299, "Alatau City Invest, сообщение от 09.09.2025"),
+    ("alatau_dostar", "2025-10-15", "window", 189.0, 4164.07, 2204437, "ежедневные данные УК"),
+    ("alatau_dostar", "2025-11-21", "extra", 129.0, 3975.07, 1495693, "Alatau City Invest, сообщение от 20.11.2025"),
+    ("alatau_dostar", "2025-12-30", "extra", 111.0, 3846.07, 1284341, "Alatau City Invest, сообщение от 29.12.2025"),
+    ("alatau_dostar", "2026-02-27", "extra", 179.0, 3735.07, 2101457, "Alatau City Invest, сообщение от 26.02.2026"),
+    ("alatau_dostar", "2026-04-15", "window", 37.0, 3556.07, 431415, "ежедневные данные УК"),
+    ("alatau_dostar", "2026-06-04", "extra", 175.0, 3519.07, 2073550, "Alatau City Invest, сообщение от 03.06.2026"),
+    ("alatau_dostar", "2026-07-15", "window", 46.0, 3344.07, 539556, "ежедневные данные УК"),
+    ("alatau_dostar", "2026-10-15", "window", 73.0, 3298.07, 859160, "ежедневные данные УК"),
+    ("alatau_harmoney", "2024-04-15", "window", 5147.46, 11606.21, 84489786, "ежедневные данные УК"),
+    ("alatau_harmoney", "2025-10-15", "window", 3243.0, 13391.76, 68085927, "ежедневные данные УК"),
+    ("alatau_harmoney", "2026-04-15", "window", 113.0, 10148.76, 2180139, "ежедневные данные УК"),
+    ("alatau_harmoney", "2026-07-15", "window", 257.0, 10035.76, 5320344, "ежедневные данные УК"),
+    ("alatau_harmoney", "2026-10-15", "window", 210.0, 9778.76, 4332191, "ежедневные данные УК"),
+]
+
+
+# Funds without daily net assets whose number of units is known not to change over a range of month ends
+# (monthly net assets from the managers' reports / unit price / NBRK rate, checked 26.11.2026): UDC Progress gives
+# 19.999 units at every month end from 29.02.2024 to 30.09.2026 (the 0.005% is the report rounding to thousands of
+# tenge); January 2025 has no readable report.
+UNITS_CONST = {"udc_progress": {"n": 20, "from": "2024-02-29", "to": "2026-09-30"}}
+
+
+# Funds whose monthly unit count (net assets ÷ unit price ÷ rate) was checked against the Central Securities
+# Depository's statistics of "размещение и выкуп паев" operations by month (files downloaded by hand on 26.11.2026):
+# every month with a change in our count has an operation there and the other way round.
+MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
+              "ноября", "декабря"]
+UNITS_CHECKED_CSD = {"centras_kazn", "centras_euro", "centras_global"}
+# Regular redemption window of interval funds by the rules: 15th to 25th of January, April, July, October.
+WINDOW_MONTHS = {"centras_euro": (1, 4, 7, 10), "centras_global": (1, 4, 7, 10)}
+
+
+def monthly_units(ctx: "Context", f: Fund, nav_months: list, s: pd.DataFrame) -> list:
+    """[month, units, price] at each month end: net assets in tenge ÷ (unit price × rate). For funds whose manager
+    gives no daily net assets; units here are exact to ~0.01 (the reports give net assets to the tiyn)."""
+    if s.empty or not nav_months:
+        return []
+    px = s.set_index("date")["unit_price"].dropna()
+    out = []
+    for m, v in nav_months:
+        end = pd.Period(m, "M").end_time.date()
+        p = px[px.index <= end]
+        if p.empty or (end - p.index[-1]).days > 4:
+            continue
+        r = rate_on(ctx, f.currency, p.index[-1])
+        if r:
+            out.append([m, round(v / (float(p.iloc[-1]) * r), 4), float(p.iloc[-1])])
+    return out
+
+
+def _num_ru(x: float, nd: int = 0) -> str:
+    """12 345,67 — space for thousands, comma for decimals; trailing ,00 dropped."""
+    t = f"{x:,.{nd}f}".replace(",", " ").replace(".", ",")
+    return t[:-3] if t.endswith(",00") else t
+
+
+def redemptions(f: Fund) -> list[dict]:
+    """The fund's extraordinary redemptions, oldest first: shown like payouts (a dot on the line and a table)."""
+    ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
+    return _csd_check(f, [{"d": d, "kind": kind, "units": du, "units_before": u0, "share": du / u0, "flow": flow, "ccy": ccy,
+                           "src": src} for fid, d, kind, du, u0, flow, src in sorted(REDEMPTIONS, key=lambda r: r[1]) if fid == f.id])
+
+# Redemption windows from the funds' rules (checked 26.11.2026 on the managers' fund pages and rules files):
+# (valid from, valid to, months, day, days after the day within which units are written off, source).
+# A fall in units over a window (units before the day vs. after the lag) is the redemption in that window;
+# a fall outside every window that is above the fund's noise and not reversed within 3 days is "outside".
+_Q = (1, 4, 7, 10)
+_D0, _D1 = date(2000, 1, 1), date(2100, 1, 1)
+WINDOW_RULES = {
+    "halyk_val": [(_D0, date(2025, 11, 20), _Q, 15, 4), (date(2025, 11, 21), _D1, _Q, 25, 4)],
+    "halyk_persp": [(_D0, date(2025, 11, 23), _Q, 15, 4), (date(2025, 11, 24), _D1, _Q, 25, 4)],
+    "halyk_bal": [(_D0, date(2026, 9, 20), _Q, 15, 4), (date(2026, 9, 21), _D1, _Q, 25, 4)],
+    "halyk_global": [(_D0, date(2025, 11, 23), (2, 8), 15, 4), (date(2025, 11, 24), _D1, (1, 7), 25, 4)],
+    "halyk_kzbonds": [(_D0, _D1, tuple(range(1, 13)), 25, 4)],
+    "bcc_val": [(_D0, _D1, _Q, 25, 8)],
+    "bcc_rb": [(_D0, _D1, (3, 6, 9, 12), 15, 5)],
+    "std_euro": [(_D0, _D1, _Q, 20, 11)],
+    "std_spif": [(_D0, _D1, (2, 5, 8, 11), 20, 6)],
+    "ffin_fixed": [(_D0, _D1, _Q, 15, 4)],
+    "ffin_goodwill": [(_D0, _D1, _Q, 15, 4)],
+    # rules: 25th "or at the manager's discretion"; before 10.2024 the manager's daily data are a day or two off
+    "forte_tabys": [(_D0, _D1, _Q, 20, 12)],
+}
+# Day-to-day noise of the unit count (net assets ÷ price): BCC «Разумный баланс» publishes the price to two decimals
+# (±0.13% in units), TABYS and BCC «Валютный» sometimes give net assets and price for neighbouring days.
+UNITS_NOISE = {"bcc_rb": 0.004, "forte_tabys": 0.01, "bcc_val": 0.0015}
+# Redemption days already told as a dated fund event (not repeated as a dot).
+REDEMPTION_EVENT_DAYS = {("forte_tabys", "2024-06-09"), ("forte_tabys", "2024-06-10")}
+
+
+def _csd_months() -> dict:
+    """ISIN -> (months with placement/redemption operations at the Central Depository, last month in the file)."""
+    path = Path(__file__).with_name("csd_operations.csv")
+    if not path.exists():
+        return {}
+    df = pd.read_csv(path, comment="#")
+    return {isin: (set(g.loc[g["operations"] > 0, "month"]), g["month"].max()) for isin, g in df.groupby("isin")}
+
+
+CSD_MONTHS = _csd_months()
+
+
+def _csd_check(f: Fund, recs: list[dict]) -> list[dict]:
+    """Drop falls in months with no placement/redemption at the Central Depository (a glitch in the manager's data);
+    note the confirmation on the others. Months after the last one in the file are kept as they are."""
+    if f.isin not in CSD_MONTHS:
+        return recs
+    months, last = CSD_MONTHS[f.isin]
+    out = []
+    for r in recs:
+        m = r["d"][:7]
+        if m <= last and m not in months:
+            continue
+        if m in months:
+            r = r | {"src": r["src"] + "; месяц подтверждён статистикой ЦД"}
+        out.append(r)
+    return out
+
+
+def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
+    """Redemptions of a fund with daily net assets, by the rules' windows; suspect days left out."""
+    rules = WINDOW_RULES.get(f.id)
+    if not rules or s.empty:
+        return []
+    d = s.dropna(subset=["net_assets", "unit_price"]).copy()
+    bad = set(nav_suspect_days(d)) | set(glitch_days(f.id))
+    d = d[~d["date"].astype(str).isin(bad)].set_index("date")
+    if len(d) < 30:
+        return []
+    d["u"] = d["net_assets"] / d["unit_price"]
+    d["du"] = d["u"].diff()
+    thr = max(0.0005, UNITS_NOISE.get(f.id, 0))
+    ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
+    out, covered = [], set()
+    first, last = d.index[0], d.index[-1]
+    for a, b, months, day, lag in rules:
+        for y in range(first.year, last.year + 1):
+            for m in months:
+                w0 = date(y, m, day)
+                if not (a <= w0 <= b) or w0 > last:
+                    continue
+                pre = d[d.index < w0]
+                post = d[(d.index >= w0) & (d.index <= w0 + timedelta(days=lag))]
+                for x in post.index:
+                    covered.add(x)
+                if post.empty:
+                    continue
+                if pre.empty:  # the data start inside the window: from the first day
+                    pre, post = post.iloc[:1], post.iloc[1:]
+                    if post.empty:
+                        continue
+                u0, u1 = pre["u"].iloc[-1], post["u"].iloc[-1]
+                # Redeemed units: the net fall over the window, or the largest single fall that did not come back
+                # within two days (purchases in the same window can hide a redemption in the net figure).
+                single, day_out = 0.0, None
+                for x, r in post[post["du"] < 0].iterrows():
+                    back = d.loc[d.index > x, "du"].iloc[:2].sum()
+                    if back < 0.7 * -r["du"] and -r["du"] > single:
+                        single, day_out = -r["du"], x
+                red = max(u0 - u1, single)
+                if red / u0 <= thr:
+                    continue
+                if day_out is None:
+                    day_out = post["du"].idxmin()
+                if (f.id, str(day_out)) in REDEMPTION_EVENT_DAYS:
+                    continue
+                out.append({"d": str(day_out), "kind": "window", "units": round(float(red), 2), "units_before": round(float(u0), 2),
+                            "share": float(red / u0), "flow": round(float(red) * float(post["unit_price"].iloc[-1])),
+                            "ccy": ccy, "src": "ежедневные данные УК"})
+    imprecise_to = NAV_IMPRECISE.get(f.id, ("",))[0]
+    for x, r in d[d["du"] / d["u"].shift(1) < -thr].iterrows():
+        if x in covered or (f.id, str(x)) in REDEMPTION_EVENT_DAYS or str(x) < imprecise_to:
+            continue
+        after = d.loc[d.index > x, "du"].iloc[:3].sum()
+        if abs(r["du"] + after) < 0.3 * abs(r["du"]):
+            continue  # came back within three days: a data glitch, not a redemption
+        u0 = r["u"] - r["du"]
+        out.append({"d": str(x), "kind": "outside", "units": round(float(-r["du"]), 2), "units_before": round(float(u0), 2),
+                    "share": float(-r["du"] / u0), "flow": round(float(-r["du"]) * float(r["unit_price"])), "ccy": ccy,
+                    "src": "ежедневные данные УК"})
+    return _csd_check(f, sorted(out, key=lambda r: r["d"]))
+
+
+# Why a fund has little history, beyond the manager publishing only today's price (KASE news).
+NOHIST_WHY = {
+    "bcc_kasx": "биржевой фонд включён в список KASE 09.04.2026",
+    "bcc_mbm": "биржевой фонд включён в список KASE 09.04.2026",
+    "bcc_euro": "фонд включён в список KASE 09.04.2026, торги паями — с 01.10.2026",
+    "bcc_wardat": "паи торгуются на KASE с 27.03.2025; номинал пая изменён со 100 $ на 1 $ — новая редакция правил в силе "
+                  "с 06.04.2026 (уведомление BCC Invest от 06.03.2026; торги на KASE приостанавливались с 01 по 08.04.2026)",
+}
+# A broken row in the source counts on the site only this recent.
+BROKEN_RECENT_DAYS = 30
+# Thresholds of the National Bank structure checks.
+OTHER_ASSETS_MAX = 5.0   # % of assets in "other assets / receivables"
+LEVERAGE_MAX = 1.2       # total assets / net assets
+
+# Exact unit prices from the manager's own reports, for funds whose site gives
+# only today's price: they make calendar years and "since 1 January" exact.
+# Used for returns only - the chart draws the daily series alone.
+REF_PRICES = {
+    "bcc_elite": {
+        "src": "аудированная финансовая отчётность АО «BCC Invest» за 2024 и 2025 годы (KASE), отчёт о чистых активах фонда",
+        "prices": {"2023-12-31": 1142.96, "2024-12-31": 1344.03, "2025-12-31": 1566.05},
+    },
+}
+
+
+def with_ref_prices(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
+    ref = REF_PRICES.get(f.id)
+    if not ref:
+        return s
+    have = set(s["date"])
+    extra = pd.DataFrame([{"date": date.fromisoformat(d), "unit_price": p, "net_assets": None, "net_assets_kzt": None}
+                          for d, p in ref["prices"].items() if date.fromisoformat(d) not in have])
+    return pd.concat([extra, s], ignore_index=True).sort_values("date").reset_index(drop=True) if not extra.empty else s
+
+
+# Flags that explain the data rather than question it.
+INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx")
+
+
+def events(f: Fund, divs: list[dict]) -> list[dict]:
+    """Dates worth marking on the fund's chart: payouts, explained jumps, changes of nominal."""
+    out = [{"d": x["ex"], "k": "pay", "s": f"выплата {x['share']:.2%}".replace(".", ","),
+            "t": f"Выплата дохода: {x['amount']:.4g} {f.currency} на пай ({x['share']:.2%} цены)".replace(".", ",")}
+           for x in divs]
+    out += [{"d": r["d"], "k": "redeem", "s": f"выкуп {_num_ru(100 * r['share'], 1)}%",
+             "t": f"{ {'window': 'Выкуп паёв в плановое окно', 'outside': 'Выкуп паёв вне планового окна'}.get(r['kind'], 'Внеочередной выкуп паёв')}: "
+                  f"{_num_ru(r['units'], 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
+                  f"ушло около {_num_ru(r['flow'])} {r['ccy']}"} for r in redemptions(f)]
+    out += [{"d": d, "k": "event", "s": short, "t": text} for (fid, d), (short, text) in JUMP_CAUSES.items() if fid == f.id]
+    out += [{"d": d, "k": "issue" if issue else "event", "s": short, "t": text}
+            for (fid, d), (short, text, issue) in FUND_EVENTS.items() if fid == f.id]
+    if f.id in RENOMINAL:
+        d, k = RENOMINAL[f.id]
+        note = RENOMINAL_NOTES.get(f.id, "")
+        out.append({"d": d, "k": "nominal", "s": "смена номинала",
+                    "t": f"Смена номинала пая (÷{k}); история цены пересчитана под новый номинал" + (f". {note}" if note else "")})
+    out += [{"d": d, "k": "event", "s": "новое название", "t": text} for (fid, d), text in RENAMES.items() if fid == f.id]
+    return sorted(out, key=lambda x: x["d"])
+
+
+# Changes of nominal after which the manager re-stated the whole price history:
+# (first date at the new nominal, old / new). Dates are from the managers' own notices.
+RENOMINAL = {
+    # BCC Invest, notice of 03.07.2026: amended rules in force from 03.08.2026 (KASE trading paused 29.07-03.08).
+    "bcc_val": ("2026-08-03", 10),
+    # Halyk Finance, notice of 06.10.2026: Amendments No. 1 to the fund rules in force from 05.10.2026.
+    "halyk_val": ("2026-10-05", 1000),
+    "halyk_persp": ("2026-10-05", 100),
+    "halyk_global": ("2026-10-05", 10),
+    # Halyk Finance, notice of 23.09.2026: Amendments No. 1 in force from 21.09.2026.
+    "halyk_bal": ("2026-09-21", 100),
+}
+RENOMINAL_NOTES = {
+    "bcc_val": "Изменения правил фонда в силе с 03.08.2026 (уведомление BCC Invest от 03.07.2026); торги паями на KASE "
+               "были приостановлены с 29.07 по 03.08.2026",
+    "halyk_val": "С той же даты фонд называется «Облигации в $» (ранее «Halyk – Валютный»), изменены расчёт цены выкупа "
+                 "и скидка при выкупе (до 1%) — уведомление Halyk Finance от 06.10.2026",
+    "halyk_persp": "С той же даты фонд называется «Глобальные акции» (ранее «Halyk – Перспективные инвестиции»), изменены "
+                   "расчёт цены выкупа и скидка при выкупе (до 1%) — уведомление Halyk Finance от 06.10.2026",
+    "halyk_global": "С той же даты фонд называется «Bolashaq – Акции будущего» (ранее «Halyk – Global»), перенесены даты "
+                    "выкупа паёв, изменена скидка при выкупе (до 1%) — уведомление Halyk Finance от 06.10.2026",
+    "halyk_bal": "С той же даты фонд называется «Баланс (50/50)» (ранее «Halyk – Сбалансированный») — "
+                 "уведомление Halyk Finance от 23.09.2026",
+}
+# Renames without a change of nominal.
+RENAMES = {
+    ("halyk_kzbonds", "2026-09-21"): "Фонд переименован: «Halyk Tenge» → «KZ – Облигации» (уведомление Halyk Finance от 23.09.2026)",
+}
+
+
+def _fx(ctx: Context, amount: float, from_ccy: str, to_ccy: str, d: date) -> float | None:
+    if from_ccy == to_ccy:
+        return amount
+    a, b = rate_on(ctx, from_ccy, d), rate_on(ctx, to_ccy, d)
+    return amount * a / b if a and b else None
+
+
+def _nav_in_ccy(ctx: Context, f: Fund, row: pd.Series) -> float | None:
+    """Net assets in the fund's currency: the manager's own figure, else tenge converted."""
+    if pd.notna(row["net_assets"]):
+        return float(row["net_assets"])
+    if pd.notna(row["net_assets_kzt"]):
+        return _fx(ctx, float(row["net_assets_kzt"]), "KZT", f.currency, row["date"])
+    return None
+
+
+def _per_unit_guess(ctx: Context, f: Fund, n: pd.Series, d: date, s: pd.DataFrame) -> float | None:
+    """The payout per unit in the fund's currency, as of day d (before any nominal scaling)."""
+    ren = RENOMINAL.get(f.id)
+    if pd.notna(n.get("per_unit")):
+        amt = _fx(ctx, float(n["per_unit"]), n["ccy"], f.currency, d)
+        # A per-unit figure quoted before a change of nominal is in old units.
+        if amt and ren and d < date.fromisoformat(ren[0]):
+            amt /= ren[1]
+        return amt
+    if pd.notna(n.get("total")):
+        # Total / units: units come from the re-stated history, so already in new units.
+        row = s[s["date"] < d].iloc[-1]
+        total = _fx(ctx, float(n["total"]), n["ccy"], f.currency, d)
+        na = _nav_in_ccy(ctx, f, row)
+        return total / (na / row["unit_price"]) if total and na else None
+    return None
+
+
+def _ex_date(ctx: Context, f: Fund, n: pd.Series, px: pd.Series, drops: pd.Series, s: pd.DataFrame) -> date:
+    """Of the candidate price drops, the one closest in size to the payout; between
+    near-equal fits the one closer to the end of the payout period wins
+    (0.05 p.p. of fit per day)."""
+    pe = n.get("record_date")
+    start = date.fromisoformat(pe) if isinstance(pe, str) and pe else drops.index[0]
+    best, best_gap = drops.idxmin(), None
+    for d, r in drops.items():
+        amt = _per_unit_guess(ctx, f, n, d, s)
+        prev = px[px.index < d]
+        if not amt or prev.empty:
+            continue
+        gap = abs(r + amt / prev.iloc[-1]) + 0.0005 * max(0, (d - start).days)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = d, gap
+    return best
+
+
+def payouts(ctx: Context, f: Fund, s: pd.DataFrame) -> list[dict]:
+    """Payouts per unit in the fund's currency, with their ex-dates."""
+    from kzfunds.sources.dividends import RULES
+
+    if len(s) < 2:
+        return []
+    px = s.set_index("date")["unit_price"]
+    ret = px / px.shift(1) - 1
+    out = []
+    notices = ctx.divs[ctx.divs["isin"] == f.isin] if not ctx.divs.empty and f.isin else pd.DataFrame()
+    for _, n in notices.drop_duplicates(["news_date", "per_unit", "total"]).iterrows():
+        news = date.fromisoformat(n["news_date"])
+        reg, pe = n.get("register_date"), n.get("record_date")
+        if isinstance(reg, str) and reg:
+            # Register date given: the price drops on it or a day or two after.
+            reg = date.fromisoformat(reg)
+            win = ret[(ret.index >= reg - timedelta(days=1)) & (ret.index <= reg + timedelta(days=4))]
+        elif isinstance(pe, str) and pe:
+            # Only the period is known: the register is fixed after its end, before the notice.
+            win = ret[(ret.index >= date.fromisoformat(pe) - timedelta(days=2)) & (ret.index <= news)]
+        else:
+            win = ret[(ret.index >= news - timedelta(days=30)) & (ret.index <= news)]
+        drops = win[win < -0.002]
+        if drops.empty:
+            continue  # no price drop to tie the payout to (outside our window or not visible)
+        ex = _ex_date(ctx, f, n, px, drops, s)
+        prev = px[px.index < ex].iloc[-1]
+        amount = _per_unit_guess(ctx, f, n, ex, s)
+        if not amount:
+            continue
+        src = n.get("source") or "KASE"
+        note = f"KASE, сообщение от {news:%d.%m.%Y}" if src == "KASE" else f"{src}, список выплат на сайте УК"
+        ren = RENOMINAL.get(f.id)
+        if pd.notna(n.get("per_unit")) and ren and ex < date.fromisoformat(ren[0]):
+            note += f"; пересчитано под новый номинал (÷{ren[1]})"
+        elif pd.isna(n.get("per_unit")):
+            note += "; на пай — из общей суммы выплаты"
+        out.append({"ex": ex.isoformat(), "amount": float(amount), "share": float(amount / prev), "src": note})
+
+    for ex_s, share, src in MANUAL_PAYOUTS.get(f.id, []):
+        ex = date.fromisoformat(ex_s)
+        if ex not in px.index or px[px.index < ex].empty:
+            continue
+        prev = float(px[px.index < ex].iloc[-1])
+        if share is None:
+            share = max(0.0, 1 - float(px[ex]) / prev)
+        out.append({"ex": ex_s, "amount": prev * share, "share": share, "src": src})
+
+    rule = RULES.get(f.id)
+    if rule:
+        first, last = s["date"].iloc[0], s["date"].iloc[-1]
+        for year in range(first.year, last.year + 1):
+            for m, d in rule["days"]:
+                day = date(year, m, d)
+                if not (first < day <= last):
+                    continue
+                after = px[px.index >= day]
+                if after.empty:
+                    continue
+                ex = after.index[0]
+                prev = px[px.index < ex].iloc[-1]
+                out.append({"ex": ex.isoformat(), "amount": float(prev * rule["share"]), "share": rule["share"],
+                            "src": rule["note"]})
+    return sorted(out, key=lambda x: x["ex"])
+
+
+# What the manager itself says about a year's return, where it differs from ours
+# for a reason found and checked.
+RETURN_NOTES: dict[str, str] = {}
+
+
+def round_prices(s: pd.DataFrame) -> list[date]:
+    """Days the unit price is a whole number while both neighbours carry four or
+    more decimals - by chance that happens once in thousands of days, so it
+    looks typed in by hand or rounded."""
+    p = s["unit_price"].tolist()
+    whole = [abs(v - round(v)) < 1e-9 for v in p]
+    fine = [abs(v - round(v, 3)) > 1e-9 for v in p]
+    return [s["date"].iloc[i] for i in range(1, len(p) - 1) if whole[i] and fine[i - 1] and fine[i + 1] and p[i] >= 10]  # near 1 a whole number is no surprise
+
+
+def _ru(v: float, digits: int) -> str:
+    """1 234,5 - Russian number format."""
+    return f"{v:,.{digits}f}".replace(",", " ").replace(".", ",")
+
+
+def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs: list[dict] = (),
+          s: pd.DataFrame | None = None, st: dict | None = None) -> list[dict]:
+    out = []
+    for (fid, d), (_, text, issue) in sorted(FUND_EVENTS.items()):
+        if fid == f.id:
+            out.append({"k": "otherinc" if issue else "event", "t": f"{date.fromisoformat(d):%d.%m.%Y}: {text}"})
+    if f.id in FUND_NOTES:
+        out.append({"k": "fundnote", "t": FUND_NOTES[f.id]})
+    if f.id in REF_PRICES:
+        ref = REF_PRICES[f.id]
+        pts = "; ".join(f"{date.fromisoformat(d):%d.%m.%Y} — {_ru(p, 2)}" for d, p in ref["prices"].items())
+        out.append({"k": "refpx", "t": f"цены пая на конец года из отчётности УК: {pts} ({ref['src']}); "
+                                       f"по ним считаются доходность по календарным годам и с начала года"})
+    if st and st.get("other", 0) > OTHER_ASSETS_MAX:
+        out.append({"k": "other", "t": f"{_ru(st['other'], 1)}% активов — «прочие активы / дебиторская задолженность» "
+                                       f"(Нацбанк, на {date.fromisoformat(st['date']):%d.%m.%Y}): не облигации, не акции "
+                                       f"и не деньги; их оценку УК не раскрывает"})
+    if st and st.get("leverage") and st["leverage"] > LEVERAGE_MAX:
+        out.append({"k": "lev", "t": f"фонд использует заёмные средства: активы в {_ru(st['leverage'], 2)} раза больше СЧА "
+                                     f"(обязательства {_ru(st['liab'] / 1e6, 0)} млн ₸, Нацбанк на "
+                                     f"{date.fromisoformat(st['date']):%d.%m.%Y}); колебания облигаций в портфеле "
+                                     f"сильнее отражаются на цене пая"})
+    if pd.notna(cov_row["stale_days"]) and cov_row["stale_days"] > config.STALE_DAYS:
+        out.append({"k": "stale", "t": f"данные устарели: последняя цена {cov_row['last']:%d.%m.%Y}"})
+    paid = {d["ex"] for d in divs}
+    for j in cov_row["jumps"]:
+        day = pd.Timestamp(j["date"]).date().isoformat()
+        if day in paid:
+            continue  # the drop is a payout, already counted in the return
+        if (f.id, day) in JUMP_CAUSES:
+            out.append({"k": "event", "t": f"{pd.Timestamp(j['date']):%d.%m.%Y}: {JUMP_CAUSES[(f.id, day)][1]}"})
+            continue
+        out.append({"k": "jump", "t": f"скачок пая {pd.Timestamp(j['date']):%d.%m.%Y}: ×{j['ratio']:.3f}, {j['kind']}"})
+    # Broken rows the cleaning threw away stay in the collection log (coverage.md).
+    # On the site only recent ones: then the source is broken right now.
+    for d in cov_row["dropped"]:
+        try:
+            day = date.fromisoformat(str(d)[:10])
+        except ValueError:
+            continue  # undated row - the log has it
+        if (date.today() - day).days <= BROKEN_RECENT_DAYS:
+            out.append({"k": "broken", "t": f"источник отдаёт битые данные: {d}"})
+    diff = cov_row.get("nb_diff")
+    if pd.notna(diff) and abs(diff) > config.NB_TOLERANCE:
+        out.append({"k": "nb", "t": f"СЧА расходится с Нацбанком на {diff:+.1%}"})
+    if not own_nav:
+        out.append({"k": "nonav", "t": ("УК не публикует ежедневную СЧА: берём СЧА на конец месяца из ежемесячных "
+                                        "отчётов УК, а с 2026 года — из данных Нацбанка") if f.id in UK_REPORTS
+                    else "УК не публикует СЧА: берём месячные данные Нацбанка"})
+    if history_points < 30:
+        why = NOHIST_WHY.get(f.id, "")
+        out.append({"k": "nohist", "t": (why + "; " if why else "") + "УК публикует на сайте только текущую цену пая — "
+                                        "монитор сохраняет её каждый день" + (f", история копится с {cov_row['first']:%d.%m.%Y}" if pd.notna(cov_row.get("first")) else "")})
+    if s is not None:
+        imp = NAV_IMPRECISE.get(f.id)
+        if imp:
+            out.append({"k": "navbad", "t": imp[1]})
+        for d in nav_suspect_days(s):
+            if imp and d < imp[0]:
+                continue
+            r = s[s["date"] == date.fromisoformat(d)].iloc[0]
+            out.append({"k": "navbad", "t": f"СЧА на {date.fromisoformat(d):%d.%m.%Y} на сайте УК ({_ru(float(r['net_assets']), 0)} "
+                                            f"{f.currency}) похожа на ошибку: число паёв в этот день резко меняется и на следующий "
+                                            f"день возвращается, чего не бывает без выпуска и погашения паёв. День не показан на "
+                                            f"графике СЧА; приток денег клиентов за периоды с этим днём не считаем"})
+        for d in glitch_days(f.id):
+            out.append({"k": "navbad", "t": NAV_GLITCH_DAYS[(f.id, d)] + ". День не показан на графике СЧА и в притоке "
+                                            "денег клиентов по дням; на итоги за период не влияет"})
+    for x in cov_row.get("fixed") or []:
+        out.append({"k": "fixed", "t": f"цена пая на {date.fromisoformat(x['date']):%d.%m.%Y} опубликована УК округлённой "
+                                       f"({_ru(x['from'], 3)}); заменена расчётной {_ru(x['to'], 4)} — СЧА этого дня ÷ число паёв, "
+                                       f"которое накануне и на следующий день одинаково"})
+    for d in round_prices(s) if s is not None and len(s) > 2 else []:
+        out.append({"k": "round", "t": f"цена пая на {d:%d.%m.%Y} опубликована круглым числом — возможно, приблизительная"})
+    if f.id in RETURN_NOTES:
+        out.append({"k": "retnote", "t": RETURN_NOTES[f.id]})
+    if f.id in PAYOUTS_NONE:
+        out.append({"k": "norule" if PAY_POLICY.get(f.id) == "none" else "nopay", "t": PAYOUTS_NONE[f.id]})
+    if f.id in PAYOUTS_UNKNOWN:
+        out.append({"k": "nodiv", "t": "доходность без выплат, может быть занижена: " + PAYOUTS_UNKNOWN[f.id]})
+    return out
+
+
+def structure(nb: pd.DataFrame) -> dict | None:
+    """Asset structure from the latest National Bank sheet whose shares add up
+    (some sheets carry broken rows); dated the day before the sheet's date."""
+    from kzfunds.sources.nationalbank import STRUCT
+
+    if nb.empty or not set(STRUCT) <= set(nb.columns):
+        return None
+    for _, r in nb.sort_values("report_date", ascending=False).iterrows():
+        v = {k: float(r[k]) for k in STRUCT if pd.notna(r[k])}
+        if len(v) == len(STRUCT) and abs(sum(v.values()) - 100) <= 3:
+            out = {"date": (date.fromisoformat(str(r["report_date"])) - timedelta(days=1)).isoformat(),
+                   "sheet": str(r["report_date"]), **v}
+            a, n = r.get("assets_kzt"), r.get("net_assets_kzt")
+            if pd.notna(a) and pd.notna(n) and n > 0:
+                out.update(leverage=float(a) / float(n), liab=float(r.get("liabilities_kzt") or 0))
+            return out
+    return None
+
+
+def build() -> dict:
+    ctx = load()
+    rows = []
+    series = {}
+    for f in FUNDS:
+        s = ctx.nav[ctx.nav["fund_id"] == f.id].sort_values("date").reset_index(drop=True)
+        s = s[s["date"] >= clean.window_start()].reset_index(drop=True)
+        divs = payouts(ctx, f, s)
+        nb = ctx.nb[ctx.nb["fund_id"] == f.id].sort_values("report_date") if not ctx.nb.empty else pd.DataFrame()
+        st = structure(nb)
+        s_ret = with_ref_prices(f, s)  # daily prices plus the manager's year-end prices, for returns
+        cov = ctx.cov.set_index("fund_id").loc[f.id]
+        last = s.iloc[-1] if not s.empty else None
+        own = nav_kzt_series(ctx, f, s)
+
+        if not own.empty:
+            nav_kzt, nav_date, nav_src = float(own.iloc[-1]), own.index[-1].isoformat(), "УК"
+        elif not nb.empty:
+            nb_last = nb.iloc[-1]
+            nav_kzt, nav_src = float(nb_last["net_assets_kzt"]), "НБ"
+            nav_date = (date.fromisoformat(nb_last["report_date"]) - timedelta(days=1)).isoformat()
+        else:
+            nav_kzt = nav_date = nav_src = None
+
+        # Net assets by month for the bars: the manager's month-end figure, else the National Bank's.
+        if not own.empty:
+            m = own.groupby(pd.to_datetime(pd.Series(own.index)).dt.to_period("M").values).last()
+            nav_months = [[str(p), float(v)] for p, v in m.items()]
+            nav_months_src = "УК, на конец месяца"
+        else:
+            # The National Bank's sheets, extended back with the manager's own monthly reports
+            # (see uk_reports.csv); the National Bank wins where both exist (they agree to the tenge).
+            by_month = {r: float(v) for r, v in UK_REPORTS.get(f.id, {}).items()}
+            if not nb.empty:
+                by_month.update({r: float(v) for r, v in zip(nb["report_date"], nb["net_assets_kzt"])})
+            nav_months = [[str(pd.Period(date.fromisoformat(r) - timedelta(days=1), "M")), v]
+                          for r, v in sorted(by_month.items()) if date.fromisoformat(r) > clean.window_start()]
+            nav_months_src = ("Нацбанк и отчёты УК, на 1-е число" if f.id in UK_REPORTS else "Нацбанк, на 1-е число")
+
+        units_m = monthly_units(ctx, f, nav_months, s) if own.empty and f.id in UNITS_CHECKED_CSD else []
+
+        # Net assets a month ago and now, in tenge: the manager's figures, else the
+        # National Bank's last two sheets. Includes the currency effect.
+        nav_chg = None
+        if len(own) > 1:
+            end_d = own.index[-1]
+            past = own[own.index <= _start(end_d, 1)]
+            if not past.empty:
+                nav_chg = {"from": float(past.iloc[-1]), "to": float(own.iloc[-1]), "src": "УК",
+                           "d0": past.index[-1].isoformat(), "d1": end_d.isoformat()}
+        elif len(nb) >= 2:
+            a, b = nb.iloc[-2], nb.iloc[-1]
+            nav_chg = {"from": float(a["net_assets_kzt"]), "to": float(b["net_assets_kzt"]), "src": "НБ",
+                       "d0": a["report_date"], "d1": b["report_date"]}
+
+        # The same in dollars: a dollar fund's own dollar figure where the manager
+        # gives one, otherwise tenge at the NBRK rate of that figure's date.
+        def to_usd(kzt, d, usd_own=None):
+            if usd_own is not None and not pd.isna(usd_own):
+                return float(usd_own)
+            r = rate_on(ctx, "USD", date.fromisoformat(str(d)[:10]))
+            return kzt / r if r else None
+
+        own_usd = s.set_index("date")["net_assets"] if f.currency == "USD" else None
+
+        def own_on(d):
+            if own_usd is None:
+                return None
+            return own_usd.get(date.fromisoformat(str(d)[:10]))
+
+        nav_usd = None
+        if nav_kzt is not None:
+            nav_usd = to_usd(nav_kzt, nav_date, own_on(nav_date) if nav_src == "УК" else None)
+        if nav_chg:
+            same = nav_chg["src"] == "УК"
+            nav_chg["from_usd"] = to_usd(nav_chg["from"], nav_chg["d0"], own_on(nav_chg["d0"]) if same else None)
+            nav_chg["to_usd"] = to_usd(nav_chg["to"], nav_chg["d1"], own_on(nav_chg["d1"]) if same else None)
+
+        rows.append(
+            {
+                "nav_usd": nav_usd,
+                "nav_chg": nav_chg,
+                "id": f.id, "name": f.name, "manager": f.manager, "kind": f.kind, "cat": f.category,
+                "cat_ok": f.category_checked, "cat_note": CATEGORY_NOTES.get(f.id), "struct": st, "ccy": f.currency, "isin": f.isin, "kase": f.kase,
+                "source": f.ref if f.ref.startswith("http") else "", "note": f.note,
+                "first": s["date"].iloc[0].isoformat() if not s.empty else None,
+                "last": last["date"].isoformat() if last is not None else None,
+                "price": float(last["unit_price"]) if last is not None else None,
+                "price_kzt": float(last["unit_price"]) * (rate_on(ctx, f.currency, last["date"]) or 0) if last is not None else None,
+                "nav_kzt": nav_kzt, "nav_date": nav_date, "nav_src": nav_src,
+                "ret": returns(ctx, f, s_ret, divs),
+                "ret_px": returns(ctx, f, s) if divs else None,
+                "cal": calendar_years(ctx, f, s_ret, divs),
+                "divs": divs,
+                "redeem": redemptions(f),
+                "pay_pol": None if len(divs) else PAY_POLICY.get(f.id),
+                "units_const": UNITS_CONST.get(f.id),
+                "units_m": units_m,
+                "units_csd": f.id in UNITS_CHECKED_CSD,
+                "events": events(f, divs),
+                "flow": flows(ctx, f, s, nb),
+                "kase_q": kase_quote(ctx, f, last),
+                "flags": flags(cov, f, not own.empty, len(s), divs, s, st),
+                "nav_months": nav_months, "nav_months_src": nav_months_src,
+            }
+        )
+        for r in window_redemptions(f, s):
+            rows[-1]["redeem"].append(r)
+            label = {"window": "Выкуп паёв в плановое окно", "outside": "Выкуп паёв вне планового окна"}[r["kind"]]
+            rows[-1]["events"].append({"d": r["d"], "k": "redeem", "s": f"выкуп {_num_ru(100 * r['share'], 1)}%",
+                "t": f"{label}: {_num_ru(r['units'], 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
+                     f"ушло около {_num_ru(r['flow'])} {r['ccy']}"})
+        if f.id in WINDOW_RULES:
+            rows[-1]["redeem"].sort(key=lambda x: x["d"]); rows[-1]["events"].sort(key=lambda x: x["d"])
+        # Interval funds with monthly units only: a fall in units over a month with a redemption window is the
+        # redemption in that window (15th-25th); the exact day is not published anywhere we can reach.
+        win = WINDOW_MONTHS.get(f.id)
+        if win and units_m:
+            ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
+            for (m0, u0, _), (m1, u1, p1) in zip(units_m, units_m[1:]):
+                gap = pd.Period(m1, "M") - pd.Period(m0, "M")
+                du = u0 - u1
+                if gap.n != 1 or int(m1[5:]) not in win or du < 0.1:
+                    continue
+                mon = MONTHS_GEN[int(m1[5:]) - 1]
+                r = {"d": f"{m1}-25", "kind": "window_m", "units": round(du, 2), "units_before": round(u0, 2),
+                     "share": du / u0, "flow": round(du * p1), "ccy": ccy, "when": f"15–25 {mon} {m1[:4]}",
+                     "src": "отчёты УК, статистика ЦД"}
+                rows[-1]["redeem"].append(r)
+                rows[-1]["events"].append({"d": r["d"], "k": "redeem", "m": 1, "s": f"выкуп {_num_ru(100 * r['share'], 1)}%",
+                    "t": f"Выкуп паёв в окне {r['when']}: {_num_ru(du, 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
+                         f"ушло около {_num_ru(r['flow'])} {ccy}"})
+            rows[-1]["redeem"].sort(key=lambda x: x["d"]); rows[-1]["events"].sort(key=lambda x: x["d"])
+        if len(s) >= 2:
+            daily = s.set_index(pd.to_datetime(s["date"]))["unit_price"].asfreq("D").ffill()
+            series[f.id] = {"s": daily.index[0].date().isoformat(), "p": [float(f"{v:.6g}") for v in daily.values],
+                            "d": [[x["ex"], x["amount"]] for x in divs]}
+            # Daily net assets in the fund's currency (the manager's own figures only), on the same calendar.
+            na = pd.Series([_nav_in_ccy(ctx, f, r) if pd.notna(r["net_assets"]) else None for _, r in s.iterrows()],
+                           index=pd.to_datetime(s["date"]), dtype=float)
+            if na.notna().sum() >= 20:
+                nd = na.asfreq("D").ffill(limit=7).reindex(daily.index)
+                for d in glitch_days(f.id):  # a wrong published value: a gap, not the previous day's figure
+                    if pd.Timestamp(d) in nd.index:
+                        nd[pd.Timestamp(d)] = None
+                series[f.id]["n"] = [None if pd.isna(v) else float(f"{v:.7g}") for v in nd.values]
+                series[f.id]["nbad"] = nav_suspect_days(s)
+
+    start = clean.window_start()
+    rates = ctx.rates.loc[pd.Timestamp(start):].asfreq("D").ffill()
+    base = db.read("base_rate")
+    ind = db.read("indicators")
+    infl = ind.iloc[-1] if not ind.empty else None
+    return {
+        "funds": rows,
+        "series": series,
+        "rates": {"s": rates.index[0].date().isoformat(), "USD": [round(v, 2) for v in rates["USD"]],
+                  "EUR": [round(v, 2) for v in rates["EUR"]]},
+        "base_rate": [[d, r] for d, r in zip(base["date"], base["rate"])],
+        "inflation": {"annual": float(infl["annualInflation"]), "date": infl["date"]} if infl is not None else None,
+        "nb_date": ctx.nb["report_date"].max() if not ctx.nb.empty else None,
+        "nb_total": _nb_totals(ctx.nb),
+    }
+
+
+# Single days where the manager's published net assets are wrong by a little (under the 1% the suspect-day
+# rule looks for): the unit count jumps and comes back to the 4th decimal the next day, the unit price moves
+# as on the days around it. Checked 27.11.2026: the manager's page still shows these values; the Central
+# Depository shows no unit operations in 11.2023 (11.2026 to be checked when its statistics come out).
+# The day is left out of the net-assets chart and of daily client flows; period totals are not affected.
+NAV_GLITCH_DAYS = {
+    ("alatau_allem", "2023-11-21"): "СЧА на 21.11.2023 на сайте УК (10 460 221 $) завышена примерно на 6,3 тыс. $: "
+        "за день СЧА +0,083% при росте цены пая на 0,023%, число паёв выросло на 6,45 и на следующий день вернулось "
+        "к прежнему до четвёртого знака; по статистике Центрального депозитария операций с паями в ноябре 2023 года не было",
+    ("alatau_allem", "2026-11-09"): "СЧА на 09.11.2026 на сайте УК (12 409 413 $) завышена примерно на 2,5 тыс. $: "
+        "за день СЧА +0,032% при росте цены пая на 0,012%, число паёв выросло на 2,07 и на следующий день вернулось "
+        "к прежнему до четвёртого знака; статистику Центрального депозитария за ноябрь 2026 года проверим, когда она выйдет",
+}
+
+
+def glitch_days(fund_id: str) -> list[str]:
+    return sorted(d for (fid, d) in NAV_GLITCH_DAYS if fid == fund_id)
+
+
+# Funds whose daily net assets are known to be imprecise up to a date (checked against the manager's
+# monthly reports): (first date of reliable figures, note for the card).
+NAV_IMPRECISE = {
+    "forte_tabys": ("2024-10-01",
+                    "СЧА с графика на сайте УК до сентября 2024 года расходится с ежемесячными отчётами УК на величину "
+                    "до ±1,1% (например, 31.07.2024: 300 897 $ на графике и 304 311 $ в отчёте), отсюда скачки числа паёв "
+                    "вперёд-назад на 1–2% за день. С октября 2024 года СЧА на графике совпадает с отчётами до доллара. "
+                    "Приток денег клиентов за периоды, захватывающие время до октября 2024 года, не считаем"),
+}
+
+
+def nav_suspect_days(s: pd.DataFrame) -> list[str]:
+    """Days where the number of units (net assets / price) jumps and comes back the next day.
+    An interval fund cannot issue and cancel units overnight, so such a day means the published
+    net assets or price is wrong; flows over a period that contains it are not shown."""
+    o = s[s["net_assets"].notna() & s["unit_price"].notna()].reset_index(drop=True)
+    if len(o) < 3:
+        return []
+    du = (o["net_assets"] / o["unit_price"]).pct_change()
+    out = []
+    for i in range(1, len(o) - 1):
+        a, b = du.iloc[i], du.iloc[i + 1]
+        if abs(a) > 0.01 and abs(b) > 0.01 and a * b < 0 and abs((1 + a) * (1 + b) - 1) < 0.3 * abs(a):
+            out.append(o["date"].iloc[i].isoformat())
+    return out
+
+
+def _nb_totals(nb: pd.DataFrame) -> list:
+    """Net assets of the covered funds per National Bank sheet, in tenge."""
+    if nb.empty:
+        return []
+    covered = nb[nb["fund_id"].notna()]
+    g = covered.groupby("report_date")["net_assets_kzt"].sum()
+    return [[d, float(v)] for d, v in g.items()]

@@ -1,6 +1,14 @@
-"""ForteFinance, TABYS Capital: no chart data, only a monthly PDF report per
-month. The report's key figures table gives the unit price and the net
-assets in USD and in KZT on the last day of the month."""
+"""ForteFinance, TABYS Capital.
+
+The fund page draws its chart from two arrays written into the page's script:
+`dataByCurrency` - the unit price in USD for every day since August 2021 - and
+`dataByCurrencySecond` - net assets in USD. That is the source.
+
+The monthly PDF reports are the fallback when the chart is gone. Their text
+gives the month-end figures only from April 2026 (key figures table, or the
+regulator's form "Отчет по инвестиционным фондам"); older reports carry the
+form as a picture.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +25,26 @@ from kzfunds import config, http
 from kzfunds.sources import frame, rates
 
 logger = logging.getLogger("kzfunds.forte")
+
+# ['2021-08-01 00:00:00', 996.03503]
+_POINT = re.compile(r"\[\s*'(\d{4}-\d{2}-\d{2})[^']*'\s*,\s*(-?\d+(?:\.\d+)?)\s*\]")
+
+
+def _array(page: str, name: str) -> dict[str, float]:
+    m = re.search(r"var\s+" + name + r"\s*=\s*\[", page)
+    if not m:
+        return {}
+    end = page.find("];", m.end())
+    return {d: float(v) for d, v in _POINT.findall(page[m.end():end])}
+
+
+def parse_chart(page: str) -> pd.DataFrame:
+    """Daily unit price and net assets (both USD) from the page's chart data."""
+    price = _array(page, "dataByCurrency")
+    assets = _array(page, "dataByCurrencySecond")
+    rows = [{"date": d, "unit_price": p, "net_assets": assets.get(d)} for d, p in sorted(price.items())]
+    return frame(rows)
+
 
 _PDF = re.compile(r'href="[^"]*?(storage/app/media/actives/docs/reports/(\d{4})/[^"]*\.pdf)"')
 SITE = "https://finance.forte.kz/"
@@ -87,6 +115,10 @@ def _pdf_text(url: str) -> str:
 
 def fetch(fund):
     page = http.get_text(fund.ref)
+    chart = parse_chart(page)
+    if len(chart) > 30:
+        return chart
+    logger.warning("TABYS: no chart data on the page, falling back to the monthly reports")
     since = date.today().year - config.HISTORY_YEARS
     rows = []
     for url in report_links(page, fund.ref, since):

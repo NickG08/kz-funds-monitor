@@ -1,0 +1,180 @@
+fund_id,report_date,net_assets_kzt,assets_kzt,liabilities_kzt,source
+bcc_elite,2023-10-01,367209000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/65c/3c2/a33/65c3c2a33a603342451612.pdf
+bcc_elite,2023-11-01,393502000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/65c/3b7/b93/65c3b7b930654036357321.pdf
+bcc_elite,2023-12-01,398256000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/684/02e/e30/68402ee307995869141036.pdf
+bcc_elite,2024-01-01,403826000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/676/402/48c/67640248cc7b4945648880.pdf
+bcc_elite,2024-02-01,410856000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/284/b10/685284b10bd6f914157338.pdf
+bcc_elite,2024-03-01,416413000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/285/be5/685285be5aeae093339706.pdf
+bcc_elite,2024-04-01,422816000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/10b/a64/68510ba642646988278349.pdf
+bcc_elite,2024-05-01,427780000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/3a6/fff/6853a6fff26f2100050134.pdf
+bcc_elite,2024-06-01,431375000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/4f0/600/6854f060036fe819140551.pdf (A − L в отчёте не сошлось при распознавании; СЧА совпадает с графой «на начало периода» следующего отчёта)
+bcc_elite,2024-07-01,436066000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/4f1/c51/6854f1c5180f4753282814.pdf (A − L в отчёте не сошлось при распознавании; СЧА совпадает с графой «на начало периода» следующего отчёта)
+bcc_elite,2024-08-01,443323000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/4f2/bcc/6854f2bcc5289474340058.pdf
+bcc_elite,2024-09-01,446729000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/676/938/856/6769388560c5e660636932.pdf
+bcc_elite,2024-10-01,704484000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/676/d4e/0ad/676d4e0ad0794661529989.pdf
+bcc_elite,2024-11-01,823717000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/673/58b/d67/67358bd6747bf882204574.pdf
+bcc_elite,2024-12-01,835020000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/675/983/85d/67598385d7f45893956515.pdf
+bcc_elite,2025-01-01,876099000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/678/4eb/b96/6784ebb96028e069908347.pdf
+bcc_elite,2025-02-01,887588000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/67a/d9d/aa4/67ad9daa4ad74185728175.pdf
+bcc_elite,2025-03-01,784654000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/67d/132/0c2/67d1320c20d93479225203.pdf (A − L в отчёте не сошлось при распознавании; СЧА совпадает с графой «на начало периода» следующего отчёта)
+bcc_elite,2025-04-01,793976000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/67f/ca1/ab7/67fca1ab7a7f4375337141.pdf
+bcc_elite,2025-05-01,802443000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/682/597/5d7/6825975d75419294913387.pdf
+bcc_elite,2025-06-01,688247000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/684/a5f/7ac/684a5f7ac40b8488326258.pdf
+bcc_elite,2025-07-01,697286000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/686/fa8/9b8/686fa89b80427620793706.pdf
+bcc_elite,2025-08-01,714968000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/689/5eb/c63/6895ebc636be6990712461.pdf
+bcc_elite,2025-09-01,722724000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/68c/27c/3fe/68c27c3fe65a4534301239.pdf
+bcc_elite,2025-10-01,732475000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/68e/746/ac2/68e746ac277da454947036.pdf
+bcc_elite,2025-11-01,742430000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/691/32c/93d/69132c93db726775051277.pdf
+bcc_elite,2025-12-01,748278000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/693/6ae/2be/6936ae2be1546807022478.pdf
+bcc_elite,2026-11-01,1014419000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/6af/30e/7d3/6af30e7d3b83b520256386.pdf
+bcc_euro,2026-11-01,496571000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/6af/30e/abd/6af30eabd3844826495720.pdf
+bcc_kasx,2026-11-01,870593000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/6af/30d/d60/6af30dd60b949923691568.pdf
+bcc_mbm,2026-11-01,557165000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/6af/30e/361/6af30e361b964336932473.pdf
+bcc_wardat,2025-03-01,379311000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/683/ea3/228/683ea32281794623713958.pdf
+bcc_wardat,2025-04-01,384119000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/67f/e08/935/67fe08935a864906403855.pdf
+bcc_wardat,2025-05-01,417137000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/682/490/729/68249072903e9043158759.pdf
+bcc_wardat,2025-06-01,591368000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/684/a5f/a05/684a5fa051e3b323687818.pdf
+bcc_wardat,2025-07-01,722054000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/686/fa8/c06/686fa8c0684c5105627319.pdf
+bcc_wardat,2025-08-01,753829000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/689/5ec/281/6895ec281482e619610083.pdf
+bcc_wardat,2025-09-01,756995000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/68c/27c/7ea/68c27c7eac446015905408.pdf
+bcc_wardat,2025-10-01,774904000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/68e/747/0f4/68e7470f4147c688725181.pdf
+bcc_wardat,2025-11-01,751808000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/691/32c/b03/69132cb0355a9664529330.pdf
+bcc_wardat,2025-12-01,710649000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/693/6ae/7b6/6936ae7b6d647525253090.pdf
+bcc_wardat,2026-11-01,591105000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/6af/30f/764/6af30f764ea5c235151882.pdf
+centras_euro,2023-11-01,509037878.06,512934523.53,3896645.47,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/ipif_fe_na_01.11.2023.pdf
+centras_euro,2023-12-01,507649354.47,514061188.12,6411833.65,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/ipif_fe_na_01.12.2023.pdf
+centras_euro,2024-01-01,517940353.82,525645703.88,7705350.06,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/ipif_fe_na_01.01.2024.pdf
+centras_euro,2024-02-01,509680551.74,510480489.23,799937.49,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.02.2024.pdf
+centras_euro,2024-03-01,514521490.64,515365532.38,844041.74,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.03.2024.pdf
+centras_euro,2024-04-01,516106577.06,518073672.84,1967095.78,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.04.2024.pdf
+centras_euro,2024-05-01,508267119.55,509148183.61,881064.06,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.05.2024.pdf
+centras_euro,2024-06-01,519848264.22,521617229.53,1768965.31,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.06.2024.pdf
+centras_euro,2024-07-01,550979121.57,552579163.23,1600041.66,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.07.2024.pdf
+centras_euro,2024-08-01,556866692.15,559144309.3,2277617.15,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.08.2024.pdf
+centras_euro,2024-09-01,570906642.35,573449868.47,2543226.12,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.09.2024.pdf
+centras_euro,2024-10-01,575575333.16,579291093.84,3715760.68,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.10.2024.pdf
+centras_euro,2024-11-01,576757274.26,579196706.74,2439432.48,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_FE_na_01.11.2024.pdf
+centras_euro,2024-12-01,606788870.44,609473985.43,2685114.99,"https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.12.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_euro,2025-01-01,623474033.76,625400047.68,1926013.92,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.01.2025.pdf
+centras_euro,2025-02-01,619159347.72,619994067.66,834719.94,"https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.02.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_euro,2025-03-01,604099003.51,606578036.64,2479033.13,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.03.2025.pdf
+centras_euro,2025-04-01,612106169.29,614363654.49,2257485.2,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.04.2025.pdf
+centras_euro,2025-05-01,620793185.31,621860778.32,1067593.01,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.05.2025.pdf
+centras_euro,2025-06-01,620694376.6,621625444.68,931068.08,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/IPIF_FE_na_01.06.2025.pdf
+centras_euro,2025-07-01,639319712.23,641938534.27,2618822.04,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.07.2025.pdf
+centras_euro,2025-08-01,669641446.56,671469293.84,1827847.28,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.08.2025.pdf
+centras_euro,2025-09-01,669844448.05,670587333.63,742885.58,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.09.2025.pdf
+centras_euro,2025-10-01,698223186.79,698953567.52,730380.73,"https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_FE_sentyabr_2025_SCAN.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_euro,2025-11-01,679659783.76,680422891.99,763108.23,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.11.2025.pdf
+centras_euro,2025-12-01,657930130.31,658647333.94,717203.63,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.12.2025.pdf
+centras_euro,2026-01-01,649587203.78,650314519.26,727315.48,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.01.2026.pdf
+centras_euro,2026-02-01,650732790.22,651459025.56,726235.34,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.02.2026.pdf
+centras_euro,2026-03-01,656018408.35,656667846.46,649438.11,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.03.2026.pdf
+centras_euro,2026-04-01,619643389.28,620347980.76,704591.48,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.04.2026.pdf
+centras_euro,2026-05-01,607284998.29,607959632.99,674634.7,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.05.2026.pdf
+centras_euro,2026-07-01,640066069.28,640758495.53,692426.25,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.07.2026.pdf
+centras_euro,2026-08-01,627943677.64,628636781.33,693103.69,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.08.2026.pdf
+centras_euro,2026-09-01,616376843.76,617061000.04,684156.28,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.09.2026.pdf
+centras_euro,2026-10-01,581855254.67,582494824.99,639570.32,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.10.2026.pdf
+centras_euro,2026-11-01,603083831.73,603743623.34,659791.61,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_FE_na_01.11.2026.pdf
+centras_global,2024-02-01,487156411.78,487947483.22,791071.44,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.02.2024.pdf
+centras_global,2024-03-01,500900947.82,501746300.00,845352.18,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.03.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_global,2024-04-01,520341198.44,521621997.45,1280799.01,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.04.2024.pdf
+centras_global,2024-05-01,499681467.21,500557217.92,875750.71,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.05.2024.pdf
+centras_global,2024-06-01,531876051.18,533981694.63,2105643.45,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.06.2024.pdf
+centras_global,2024-07-01,562934015.25,571137394.04,8203378.79,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.07.2024.pdf
+centras_global,2024-08-01,549745905.19,554810823.79,5064918.6,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.08.2024.pdf
+centras_global,2024-09-01,535115144.23,535601040.55,485896.32,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.09.2024.pdf
+centras_global,2024-10-01,531888184.69,532809339.57,921154.88,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.10.2024.pdf
+centras_global,2024-11-01,520287236.27,520983203.59,695967.32,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.11.2024.pdf
+centras_global,2024-12-01,549352847.59,550529026.61,1176179.02,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.12.2024.pdf
+centras_global,2025-01-01,556407824.82,558015031.38,1607206.56,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.01.2025.pdf
+centras_global,2025-02-01,554080034.78,554587632.92,507598.14,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.02.2025.pdf
+centras_global,2025-03-01,506185997.91,506875058.52,689060.61,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.03.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_global,2025-04-01,468821657.08,469260325.09,438668.01,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.04.2025.pdf
+centras_global,2025-05-01,475681004.31,476089171.40,408167.09,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.05.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_global,2025-06-01,512404995.17,512862527.67,457532.5,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_GR_na_01.06.2025.pdf
+centras_global,2025-07-01,569151603.72,569842571.92,690968.2,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.07.2025.pdf
+centras_global,2025-08-01,615390473.76,621856995.23,6466521.47,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.08.2025.pdf
+centras_global,2025-09-01,627201279.33,635702680.86,8501401.53,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.09.2025.pdf
+centras_global,2025-10-01,699998485.92,725817210.82,25818724.9,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.10.2025.pdf
+centras_global,2025-11-01,712252371.23,741208626.5,28956255.27,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.11.2025.pdf
+centras_global,2025-12-01,703519275.92,727546480.85,24027204.93,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.12.2025.pdf
+centras_global,2026-01-01,719714125.78,746314832.82,26600707.04,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.01.2026.pdf
+centras_global,2026-02-01,643793991.75,670396424.05,26602432.3,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.02.2026.pdf
+centras_global,2026-03-01,651742333.47,679086745.08,27344411.6,https://cesec.kz/download/files/OTChET_O_SOSTAVE_AKTIVOV_FONDA_EVROOBLIGACIY/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.03.2026.pdf
+centras_global,2026-05-01,734426644.44,749177802.94,14751158.49,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.05.2026.pdf
+centras_global,2026-07-01,947347512.46,1012559258.18,65211745.72,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.07.2026.pdf
+centras_global,2026-09-01,782920213.98,802314067.61,19393853.63,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.09.2026.pdf
+centras_global,2026-10-01,779320788.68,795764208.23,16443419.55,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/Otchet_o_sostave_i_stoimosti_ChA_IPIF_GR_na_01.10.2026.pdf
+centras_kazn,2023-12-01,468445371.98,478313902.06,9868530.08,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/ipif_kaznacheystvo_na_01.12.2023.pdf
+centras_kazn,2024-01-01,474046220.41,484017582.29,9971361.88,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/ipif_kaznacheystvo_na_01.01.2024.pdf
+centras_kazn,2024-02-01,480931069.29,482626521.75,1695452.46,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.02.2024.pdf
+centras_kazn,2024-03-01,487301187.84,489921935.56,2620747.72,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.03.2024.pdf
+centras_kazn,2024-04-01,492568587.25,496107661.68,3539074.43,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.04.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2024-05-01,499482926.05,503573275.88,4090349.83,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.05.2024.pdf
+centras_kazn,2024-06-01,503411189.48,507697261.39,4286071.91,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.06.2024.pdf
+centras_kazn,2024-07-01,509174009.92,513734270.78,4560260.86,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.07.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2024-08-01,516442622.49,522418304.89,5975682.4,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.08.2024.pdf
+centras_kazn,2024-09-01,519421990.29,525194734.57,5772744.28,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.09.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2024-10-01,528913189.5,536828270.54,7915081.04,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.10.2024.pdf
+centras_kazn,2024-11-01,534179393.22,542356516.92,8177123.7,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_globalnye_rynki_/IPIF_Kaznacheystvo_na_01.11.2024.pdf
+centras_kazn,2024-12-01,540999988.61,550148276.91,9148288.30,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.12.2024.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2025-01-01,549580102.08,560059644.61,10479542.53,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.01.2025.pdf
+centras_kazn,2025-02-01,554654262.12,565233166.04,10578903.92,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.02.2025.pdf
+centras_kazn,2025-03-01,556429241.29,557933488.54,1504247.25,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.03.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2025-04-01,562857588.46,564823856.39,1966267.93,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.04.2025.pdf
+centras_kazn,2025-05-01,569458620.16,572189798.39,2731178.23,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.05.2025.pdf (на странице фонда ссылки нет; повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2025-06-01,575127040.05,578380446.35,3253406.30,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/IPIF_Kaznacheystvo_na_01.06.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2025-07-01,580085331.01,583927260.45,3841929.44,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.07.2025.pdf
+centras_kazn,2025-08-01,577242578.68,580551778.97,3309200.29,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.08.2025.pdf
+centras_kazn,2025-09-01,595135537.85,595806545.27,671007.42,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.09.2025.pdf
+centras_kazn,2025-10-01,604878909.48,605531098.77,652189.29,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.10.2025.pdf
+centras_kazn,2025-11-01,618666379.12,619404124.52,737745.40,"https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.11.2025.pdf (повторное распознавание скана, A − L = СЧА)"
+centras_kazn,2025-12-01,627186844.49,627840672.96,653828.47,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.12.2025.pdf
+centras_kazn,2026-01-01,733018954.03,733781357.2,762403.17,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.01.2026.pdf
+centras_kazn,2026-03-01,759189532.99,760021729.92,832196.93,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.03.2026.pdf
+centras_kazn,2026-04-01,824687745.77,825647418.5,959672.73,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.04.2026.pdf
+centras_kazn,2026-05-01,838969172.68,839902066.9,932894.22,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.05.2026.pdf
+centras_kazn,2026-06-01,851293614.16,852250797.77,957183.61,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.06.2026.pdf
+centras_kazn,2026-07-01,870328204.12,871267381.76,939177.64,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.07.2026.pdf
+centras_kazn,2026-08-01,1190203316.34,1202627144.11,12423827.77,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.08.2026.pdf
+centras_kazn,2026-09-01,1238201751.19,1244462536.94,6260785.75,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.09.2026.pdf
+centras_kazn,2026-10-01,1308519687.92,1309814307.29,1294619.37,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.10.2026.pdf
+centras_kazn,2026-11-01,1348857038.49,1350245405.57,1388367.08,https://cesec.kz/download/files/Otchet_o_sostave_aktivov_fonda_Kaznacheystvo/Otchet_o_sostave_i_stoimosti_ChA_IPIF_Kaznacheystvo_na_01.11.2026.pdf
+udc_progress,2023-05-01,91322000.0,91366000.0,44000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.05.2023.pdf
+udc_progress,2023-06-01,94099000.0,94183000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.06.2023.pdf
+udc_progress,2023-07-01,95928000.0,96012000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.07.2023.pdf
+udc_progress,2023-08-01,95298000.0,95425000.0,127000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.08.2023.pdf
+udc_progress,2023-09-01,97839000.0,97923000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.09.2023.pdf
+udc_progress,2023-10-01,100012000.0,100110000.0,98000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2023/Progress-01.10.2023.pdf
+udc_progress,2024-03-01,92345000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.04.2024.pdf (графа «на начало периода»)
+udc_progress,2024-04-01,92719000.0,93039000.0,320000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.04.2024.pdf
+udc_progress,2024-05-01,90532000.0,90630000.0,98000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.05.2024.pdf
+udc_progress,2024-06-01,93627000.0,93711000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.06.2024.pdf
+udc_progress,2024-07-01,99594000.0,99725000.0,131000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.07.2024.pdf
+udc_progress,2024-08-01,101555000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.09.2024.pdf (графа «на начало периода»)
+udc_progress,2024-09-01,104535000.0,104619000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.09.2024.pdf
+udc_progress,2024-10-01,105152000.0,105299000.0,147000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.10.2024.pdf
+udc_progress,2024-11-01,107205000.0,107295000.0,90000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.11.2024.pdf
+udc_progress,2024-12-01,115911000.0,116003000.0,92000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2024/Progress_01.12.2024.pdf
+udc_progress,2025-01-01,116782000.0,116912000.0,130000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.01.2025.pdf
+udc_progress,2025-02-01,115224000.0,115308000.0,84000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.02.2025.pdf
+udc_progress,2025-03-01,109524000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.04.2025.pdf (графа «на начало периода»)
+udc_progress,2025-04-01,107425000.0,107800000.0,375000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.04.2025.pdf
+udc_progress,2025-05-01,107914000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.06.2025.pdf (графа «на начало периода»)
+udc_progress,2025-06-01,110374000.0,110700000.0,326000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.06.2025.pdf
+udc_progress,2025-07-01,115805000.0,115878000.0,73000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.07.2025.pdf
+udc_progress,2025-08-01,122447000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.09.2025.pdf (графа «на начало периода»)
+udc_progress,2025-09-01,124311000.0,124364000.0,53000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/Progress_01.09.2025.pdf
+udc_progress,2025-10-01,129162000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/01.11.2025.pdf (графа «на начало периода»)
+udc_progress,2025-11-01,126524000.0,126734000.0,210000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/01.11.2025.pdf
+udc_progress,2025-12-01,121465000.0,121729000.0,264000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2025/01.12.2025.pdf
+udc_progress,2026-03-01,115427000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/01.04.2026.pdf (графа «на начало периода»)
+udc_progress,2026-04-01,108742000.0,109227000.0,485000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/01.04.2026.pdf
+udc_progress,2026-05-01,112499000.0,112603000.0,104000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20260501.pdf
+udc_progress,2026-06-01,120700000.0,120804000.0,104000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20260601.pdf
+udc_progress,2026-07-01,117299000.0,,,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20260801.pdf (графа «на начало периода»)
+udc_progress,2026-08-01,118725000.0,118777000.0,52000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20260801.pdf
+udc_progress,2026-09-01,118970000.0,119070000.0,100000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20260901.pdf
+udc_progress,2026-10-01,111566000.0,111719000.0,153000.0,https://udcapital.kz/downloads/files/Progress_ezhemesyachnye_otchety_ot_BEK/2026/20261001.pdf

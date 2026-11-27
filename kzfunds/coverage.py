@@ -63,6 +63,7 @@ def build(today: date | None = None) -> pd.DataFrame:
             **g,
             "dropped": json.loads(run["dropped"]) if run is not None else [],
             "jumps": json.loads(run["jumps"]) if run is not None else [],
+            "fixed": json.loads(run["fixed"]) if run is not None and isinstance(run.get("fixed"), str) else [],
             "unit_price": float(s["unit_price"].iloc[-1]) if len(s) else None,
         }
         rec["stale_days"] = (today - rec["last"]).days if rec["last"] else None
@@ -73,7 +74,8 @@ def build(today: date | None = None) -> pd.DataFrame:
             latest = fnb.sort_values("report_date").iloc[-1]
             rec["nb_date"] = latest["report_date"]
             rec["nb_kzt"] = latest["net_assets_kzt"]
-            ours = s[s["date"] <= date.fromisoformat(latest["report_date"])]
+            # "на 01.10" is the state at the start of 1 October: compare with 30 September.
+            ours = s[s["date"] < date.fromisoformat(latest["report_date"])]
             ours = ours[ours["net_assets"].notna() | ours["net_assets_kzt"].notna()]
             if not ours.empty:
                 o = ours.iloc[-1]
@@ -149,6 +151,8 @@ def to_markdown(df: pd.DataFrame, today: date | None = None) -> str:
             )
         for d in r["dropped"]:
             details.append(f"- **{r['fund']}** — отброшена строка: {d}")
+        for x in r.get("fixed") or []:
+            details.append(f"- **{r['fund']}** — цена {x['date']} исправлена: {x['from']:g} → {x['to']:.6f} (СЧА ÷ паи)")
     if details:
         lines += ["", "## Детали", ""] + details
     return "\n".join(lines) + "\n"
@@ -158,7 +162,7 @@ def write(today: date | None = None) -> str:
     df = build(today)
     md = to_markdown(df, today)
     (config.DATA_DIR / "coverage.md").write_text(md, encoding="utf-8")
-    df.drop(columns=["dropped", "jumps"]).to_csv(config.DATA_DIR / "coverage.csv", index=False, encoding="utf-8-sig")
+    df.drop(columns=["dropped", "jumps", "fixed"]).to_csv(config.DATA_DIR / "coverage.csv", index=False, encoding="utf-8-sig")
     return md
 
 

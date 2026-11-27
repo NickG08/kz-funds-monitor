@@ -69,8 +69,17 @@ def replace(table: str, df: pd.DataFrame) -> None:
 
 
 def append(table: str, df: pd.DataFrame) -> None:
-    if not df.empty:
-        df.to_sql(table, engine(), if_exists="append", index=False)
+    if df.empty:
+        return
+    eng = engine()
+    if inspect(eng).has_table(table):
+        # A column added since the table was made (e.g. runs.fixed): add it first.
+        have = {c["name"] for c in inspect(eng).get_columns(table)}
+        with eng.begin() as con:
+            for col in df.columns:
+                if col not in have:
+                    con.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{col}" TEXT'))
+    df.to_sql(table, eng, if_exists="append", index=False)
 
 
 def read(table: str) -> pd.DataFrame:

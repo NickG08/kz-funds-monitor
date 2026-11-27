@@ -127,3 +127,149 @@ def test_jump_kinds():
     payout = pd.DataFrame(base | {"unit_price": [100.0, 75.0], "net_assets": [1000.0, 750.0]})
     assert clean.find_jumps(renominal)[0]["kind"].startswith("смена номинала")
     assert clean.find_jumps(payout)[0]["kind"].startswith("паёв столько же")
+
+
+def test_kase_payout_notices():
+    from kzfunds.sources import dividends
+
+    new = dividends.parse_notice(
+        'АО "BCC Invest" выплатило дивиденды по паям KZPF00000058 (BCCI_cc)',
+        "Размер дивиденда на один пай – 1,49 доллар США, сумма выплаты – 661 494,87 долларов США.",
+    )
+    assert new["isin"] == "KZPF00000058" and new["per_unit"] == 1.49 and new["ccy"] == "USD"
+    old = dividends.parse_notice(
+        'АО "First Heartland Jusan Invest" сообщило о выплате дивидендов держателям паев KZPF00000132',
+        "уведомило KASE о выплате дивидендов держателям паев KZPF00000132 (FHJIag) на общую сумму 15 681,26 долларов США.",
+    )
+    assert old["per_unit"] is None and old["total"] == 15681.26 and old["ccy"] == "USD"
+    tenge = dividends.parse_notice("Фридом выплатило дивиденды по паям KZPF00000082", "Размер дивиденда на один пай – 620,646792 KZT")
+    assert tenge["per_unit"] == 620.646792 and tenge["ccy"] == "KZT"
+    assert dividends.parse_notice("Изменен состав Правления", "KZPF00000058") is None
+
+
+def test_growth_adds_payouts_as_cash():
+    from types import SimpleNamespace
+
+    from kzfunds.metrics import growth
+
+    ctx = SimpleNamespace(rates=pd.DataFrame())
+    f = SimpleNamespace(currency="KZT")
+    p0 = pd.Series({"date": date(2026, 1, 1), "unit_price": 100.0})
+    p1 = pd.Series({"date": date(2026, 1, 3), "unit_price": 99.0})
+    divs = [{"ex": "2026-01-01", "amount": 5.0}, {"ex": "2026-01-02", "amount": 1.25}]
+    c, ck = growth(ctx, f, p0, p1, divs)  # the payout on the start day is not counted
+    assert round(c, 6) == round((99.0 + 1.25) / 100 - 1, 6) and ck == c
+
+
+def test_payout_period_and_register_dates():
+    from kzfunds.sources.dividends import record_date, register_date
+
+    assert record_date("за январь–март 2025 года") == date(2025, 3, 31)
+    assert record_date("за декабрь 2024 года – февраль 2025 года") == date(2025, 2, 28)
+    assert record_date("за третий квартал 2024 года") == date(2024, 9, 30)
+    assert record_date("за 2023 год") == date(2023, 12, 31)
+    assert record_date("за период с 01 сентября по 30 ноября 2023 года") == date(2023, 11, 30)
+    # the payment window is not the period
+    assert record_date("выплатило с 01 по 14 октября 2025 года дивиденды") is None
+    assert register_date("дата фиксации реестра держателей паев для выплаты дивидендов – 31 марта 2021 года") == date(2021, 3, 31)
+
+
+def test_round_price_is_flagged_only_among_precise_neighbours():
+    from kzfunds.metrics import round_prices
+
+    days = [date(2025, 12, d) for d in (29, 30, 31)]
+    s = pd.DataFrame({"date": days, "unit_price": [170.0256, 169.0, 168.5569]})
+    assert round_prices(s) == [days[1]]
+    coarse = pd.DataFrame({"date": days, "unit_price": [12001.37, 12002.0, 12003.15]})
+    assert round_prices(coarse) == []
+
+
+def test_forte_chart_arrays():
+    page = """<script>
+        var dataByCurrency = [
+                            ['2021-08-01 00:00:00', 996.03503],
+                            ['2021-08-02 00:00:00', 993.19627],
+        ];
+        var dataByCurrencySecond = [
+                            ['2021-07-31 00:00:00', 2619906.25],
+                            ['2021-08-01 00:00:00', 2611000.5],
+        ];
+    </script>"""
+    df = forte.parse_chart(page)
+    assert list(df["date"]) == [date(2021, 8, 1), date(2021, 8, 2)]
+    assert df.iloc[0]["unit_price"] == 996.03503
+    assert df.iloc[0]["net_assets"] == 2611000.5
+    assert pd.isna(df.iloc[1]["net_assets"])
+
+
+def test_rounded_price_rebuilt_from_net_assets():
+    days = [date(2025, 12, d) for d in (29, 30, 31)] + [date(2026, 1, 1)]
+    units = 66868.352
+    prices = [170.441461, 170.025555, 169.0, 168.556905]
+    na = [units * 170.441461, units * 170.025555, 11269537.0, units * 168.556905]
+    df = pd.DataFrame({"date": days, "unit_price": prices, "net_assets": na, "net_assets_kzt": [None] * 4})
+    out, fixed = clean.fix_rounded(df)
+    assert len(fixed) == 1 and fixed[0]["from"] == 169.0
+    assert round(out["unit_price"].iloc[2], 4) == 168.5332
+    # units moved that day: nothing to rebuild from
+    df2 = df.assign(net_assets=[units * 170.441461, units * 170.025555, 11269537.0, 1.1 * units * 168.556905])
+    assert clean.fix_rounded(df2)[1] == []
+
+
+def test_old_broken_rows_stay_off_the_site():
+    from datetime import timedelta
+
+    from kzfunds.funds import BY_ID
+    from kzfunds.metrics import flags
+
+    recent = (date.today() - timedelta(days=3)).isoformat()
+    cov = pd.Series({"stale_days": 0, "last": date.today(), "jumps": [], "nb_diff": None, "fixed": [],
+                     "dropped": ["1970-01-01: дата до 2000 г. (битая строка)", "2025-01-01: нет стоимости пая",
+                                 f"{recent}: нет стоимости пая", "строка без даты"]})
+    got = [x for x in flags(cov, BY_ID["ffin_fixed"], True, 1000) if x["k"] == "broken"]
+    assert len(got) == 1 and recent in got[0]["t"]
+
+
+def test_year_end_reference_prices_give_ytd_but_not_short_periods():
+    from types import SimpleNamespace
+
+    from kzfunds.funds import BY_ID
+    from kzfunds.metrics import calendar_years, returns, with_ref_prices
+
+    ctx = SimpleNamespace(rates=pd.DataFrame())
+    s = pd.DataFrame({"date": [date(2026, 11, 15), date(2026, 11, 19)], "unit_price": [1791.48, 1794.59],
+                      "net_assets": [None, None], "net_assets_kzt": [None, None]})
+    s2 = with_ref_prices(BY_ID["bcc_elite"], s)
+    r = returns(ctx, BY_ID["bcc_elite"], s2)
+    assert round(r["ytd"]["c"], 4) == round(1794.59 / 1566.05 - 1, 4)
+    assert r["1y"] is None and r["3m"] is None  # no price near those start dates
+    cal = {c["year"]: round(c["c"], 4) for c in calendar_years(ctx, BY_ID["bcc_elite"], s2)}
+    assert cal[2024] == round(1344.03 / 1142.96 - 1, 4) and cal[2025] == round(1566.05 / 1344.03 - 1, 4)
+
+
+def test_quarterly_series_gives_quarter_multiples_only():
+    from types import SimpleNamespace
+
+    from kzfunds.funds import BY_ID
+    from kzfunds.metrics import returns
+
+    ctx = SimpleNamespace(rates=pd.DataFrame())
+    days = [date(2025, 9, 30), date(2025, 12, 31), date(2026, 3, 31), date(2026, 6, 30), date(2026, 9, 30)]
+    s = pd.DataFrame({"date": days, "unit_price": [100.0, 102.0, 104.0, 106.0, 108.0],
+                      "net_assets": [None] * 5, "net_assets_kzt": [None] * 5})
+    r = returns(ctx, BY_ID["halyk_kzbonds"], s)
+    assert r["1m"] is None  # no price near 31.08
+    assert round(r["3m"]["c"], 4) == round(108 / 106 - 1, 4)
+    assert round(r["1y"]["c"], 4) == 0.08
+
+
+def test_udc_payout_list():
+    from kzfunds.sources.dividends import parse_udc
+
+    page = ('<div class="dividends__item"><div class="dividends__item_date">24.02.2026</div>'
+            '<div class="dividends__item_value">270.00 долларов США за пай</div></div>'
+            '<div class="dividends__item"><div class="dividends__item_date">22.01.2024</div>'
+            '<div class="dividends__item_value">212.00 долларов США за пай</div></div>')
+    df = parse_udc(page, "KZPF00000751", "USD")
+    assert list(df["register_date"]) == ["2026-02-24", "2024-01-22"]
+    assert list(df["per_unit"]) == [270.0, 212.0]

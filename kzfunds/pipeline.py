@@ -14,7 +14,7 @@ import pandas as pd
 from kzfunds import clean, db
 from kzfunds.funds import FUNDS
 from kzfunds.sources import fetch as fetch_fund
-from kzfunds.sources import kase, nationalbank, rates
+from kzfunds.sources import benchmarks, dividends, kase, nationalbank, rates
 
 logger = logging.getLogger("kzfunds.pipeline")
 
@@ -23,7 +23,7 @@ def collect_funds(run_id: str, fetched_at: str, funds=FUNDS) -> pd.DataFrame:
     results = []
     for fund in funds:
         rec = {"run_id": run_id, "fetched_at": fetched_at, "fund_id": fund.id, "status": "ok", "error": None,
-               "raw_rows": 0, "kept_rows": 0, "dropped": "[]", "jumps": "[]"}
+               "raw_rows": 0, "kept_rows": 0, "dropped": "[]", "jumps": "[]", "fixed": "[]"}
         try:
             raw = fetch_fund(fund)
             cleaned = clean.clean(raw)
@@ -33,6 +33,7 @@ def collect_funds(run_id: str, fetched_at: str, funds=FUNDS) -> pd.DataFrame:
                 kept_rows=len(cleaned.data),
                 dropped=json.dumps(cleaned.dropped, ensure_ascii=False),
                 jumps=json.dumps(cleaned.jumps, ensure_ascii=False, default=str),
+                fixed=json.dumps(cleaned.fixed, ensure_ascii=False),
             )
             if cleaned.data.empty:
                 rec["status"] = "empty"
@@ -60,6 +61,30 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
         logger.info("NBRK rates: %d days", len(r))
     except Exception as e:
         logger.error("NBRK rates failed: %s", e)
+
+    try:
+        db.replace("base_rate", benchmarks.base_rate(clean.window_start()).astype({"date": str}))
+        ind = benchmarks.indicators(clean.window_start())
+        db.replace("indicators", ind.astype({"date": str}))
+        logger.info("Benchmarks: base rate and %d days of indicators", len(ind))
+    except Exception as e:
+        logger.error("Benchmarks failed: %s", e)
+
+    old = db.read("dividends")
+    try:
+        kase_dv = dividends.fetch_kase(clean.window_start())
+    except Exception as e:
+        logger.error("Payout notices failed: %s", e)
+        kase_dv = old[old["source"] == "KASE"] if not old.empty else pd.DataFrame()
+    try:
+        site_dv = dividends.fetch_sites()
+    except Exception as e:  # keep the payouts read last time rather than lose them
+        logger.error("Payout lists on manager sites failed: %s", e)
+        site_dv = old[old["source"] != "KASE"] if not old.empty else pd.DataFrame()
+    dv = pd.concat([kase_dv, site_dv], ignore_index=True)
+    if not dv.empty:
+        db.replace("dividends", dv)
+    logger.info("Payouts: %d KASE notices, %d from manager sites", len(kase_dv), len(site_dv))
 
     quotes = [q | {"fetched_at": fetched_at} for f in funds if f.kase and (q := kase.fetch(f.kase))]
     db.append("quotes", pd.DataFrame(quotes))

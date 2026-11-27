@@ -35,8 +35,55 @@ def match_fund(name: str):
     return None
 
 
+# Asset structure, % of total assets: classes summed from the sheet's columns.
+# Columns are found by their header, so a sheet with another layout gets none.
+STRUCT = ["bonds", "equity", "units", "money", "other"]
+_HEADERS = {
+    "cash": "наличные деньги", "gov": "государственные ценные бумаги рк", "ifo": "международных финансовых",
+    "gov_f": "государственные ценные бумаги иностранных", "kz": "негосударственные ценные бумаги эмитентов рк",
+    "dr": "депозитарные расписки", "f": "негосударственные ценные бумаги иностранных", "units": "паи",
+    "dep": "вклады в бву", "repo": "обратное репо", "cap": "в капитал юридических", "oth": "прочие активы",
+}
+
+
+def _layout(rows: list[tuple]) -> dict | None:
+    """Column index of every class, plus the shares/bonds split of the two non-government groups."""
+    for i, r in enumerate(rows[:12]):
+        cells = [_norm(c) if c else "" for c in r]
+        if not any("наименование" in c for c in cells):
+            continue
+        col = {}
+        for key, head in _HEADERS.items():
+            # the government headers are also substrings of the non-government ones
+            hits = [j for j, c in enumerate(cells) if (c.startswith(head) if "государствен" in head else head in c)]
+            if key == "gov":
+                hits = [j for j in hits if "иностран" not in cells[j]]
+            if hits:
+                col[key] = hits[0]
+        sub = [_norm(c) if c else "" for c in rows[i + 1]]
+        for key in ("kz", "f"):
+            if key in col:  # "- акции" and "- облигации" right after the group column
+                col[key + "_eq"] = next((j for j in range(col[key] + 1, col[key] + 3) if "акции" in sub[j]), None)
+                col[key + "_bd"] = next((j for j in range(col[key] + 1, col[key] + 3) if "облигации" in sub[j]), None)
+        need = ["cash", "gov", "kz", "f", "units", "repo"]
+        return col if all(k in col for k in need) and col.get("kz_eq") and col.get("f_eq") else None
+    return None
+
+
+def _structure(r: tuple, col: dict) -> dict:
+    v = lambda k: float(r[col[k]]) if col.get(k) is not None and isinstance(r[col[k]], int | float) else 0.0
+    return {
+        "bonds": v("gov") + v("ifo") + v("gov_f") + v("kz_bd") + v("f_bd"),
+        "equity": v("kz_eq") + v("f_eq") + v("dr"),
+        "units": v("units"),
+        "money": v("cash") + v("dep") + v("repo"),
+        "other": v("cap") + v("oth"),
+    }
+
+
 def parse(content: bytes) -> pd.DataFrame:
-    """One row per fund per reporting date: fund_id, report_date, nb_name, net_assets_kzt."""
+    """One row per fund per reporting date: fund_id, report_date, nb_name,
+    net_assets_kzt and the asset structure (STRUCT, % of total assets)."""
     wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     rows = []
     for ws in wb.worksheets:
@@ -44,7 +91,9 @@ def parse(content: bytes) -> pd.DataFrame:
             report_date = datetime.strptime(ws.title.strip(), "%d.%m.%Y").date()
         except ValueError:
             continue
-        for r in ws.iter_rows(values_only=True):
+        sheet = list(ws.iter_rows(values_only=True))
+        col = _layout(sheet)
+        for r in sheet:
             if len(r) < 5 or not r[1] or not isinstance(r[4], int | float):
                 continue
             rows.append(
@@ -53,9 +102,13 @@ def parse(content: bytes) -> pd.DataFrame:
                     "report_date": report_date,
                     "nb_name": str(r[1]).replace("\xa0", " ").strip(),
                     "net_assets_kzt": float(r[4]) * 1000,
+                    "assets_kzt": float(r[2]) * 1000 if isinstance(r[2], int | float) else None,
+                    "liabilities_kzt": float(r[3]) * 1000 if isinstance(r[3], int | float) else None,
+                    **(_structure(r, col) if col else {}),
                 }
             )
-    return pd.DataFrame(rows, columns=["fund_id", "report_date", "nb_name", "net_assets_kzt"])
+    return pd.DataFrame(rows, columns=["fund_id", "report_date", "nb_name", "net_assets_kzt",
+                                       "assets_kzt", "liabilities_kzt", *STRUCT])
 
 
 def fetch() -> pd.DataFrame:
