@@ -71,3 +71,36 @@ def test_disagreements_become_data_issues(monkeypatch):
     texts = " | ".join(metrics.UK_ISSUES["centras_kazn"])
     assert "01.04.2025" in texts and "проверенной истории" in texts
     assert "01.05.2025" in texts and "Нацбанка" in texts
+
+
+def test_bcc_takes_activity_reports_in_both_languages_not_fact_sheets():
+    pdf = "https://www.bcc-invest.kz/storage/app/uploads/public/6af/450/{}.pdf"
+    objs = [
+        {"title": "Ежемесячный отчет ИПИФ «BCC Elite» за октябрь 2026 года", "file_path": pdf.format("a")},  # fact sheet
+        {"title": "Ежемесячный отчет о деятельности фонда ИПИФ «BCC Elite» за октябрь 2026 года",
+         "file_path": pdf.format("b")},
+        {"title": "«BCC Elite» ИПИҚ-тың 2026 жылдың Қыркүйек айындағы қызметі туралы айлық есебі",
+         "file_path": pdf.format("c")},
+        {"title": "«KASE Индексі» БПИҚ-тың 2026 жылғы Қазан айындағы қызметі туралы айлық есебі",
+         "file_path": pdf.format("d")},
+    ]
+    elite = u.bcc_listed(objs, "bcc_elite", u.FUNDS["bcc_elite"][2])
+    assert [(r.report_date, r.url[-5:]) for r in elite] == [("2026-11-01", "b.pdf"), ("2026-10-01", "c.pdf")]
+    kasx = u.bcc_listed(objs, "bcc_kasx", u.FUNDS["bcc_kasx"][2])
+    assert [r.report_date for r in kasx] == ["2026-11-01"]
+
+
+def test_units_confirm_takes_a_misread_report_only_when_units_and_depository_agree(monkeypatch):
+    from types import SimpleNamespace
+    # a tenge fund: 100 units throughout, price 10 -> 11 -> 12 at the month ends
+    nav = pd.DataFrame({"fund_id": "centras_kazn",
+                        "date": ["2025-01-31", "2025-02-28", "2025-03-31"], "unit_price": [10.0, 11.0, 12.0]})
+    ctx = SimpleNamespace(nav=nav, nb=pd.DataFrame(), rates=pd.DataFrame())
+    monkeypatch.setattr(metrics, "UK_REPORTS", {"centras_kazn": {"2025-02-01": 1000.0, "2025-04-01": 1200.0}})
+    isin = "KZPF00000280"
+    monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2025-01"}, "2025-06")})  # an operation in January only
+    why = u.units_confirm("centras_kazn", "2025-03-01", 1100.0, ctx)
+    assert why and "100,000" in why and "02.2025" in why     # February quiet: compared with 01.02
+    assert u.units_confirm("centras_kazn", "2025-03-01", 1160.0, ctx) is None   # 105.5 units: misread
+    monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2025-02", "2025-03"}, "2025-06")})
+    assert u.units_confirm("centras_kazn", "2025-03-01", 1100.0, ctx) is None   # operations both sides

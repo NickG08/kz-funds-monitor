@@ -1,16 +1,20 @@
 """Monthly net assets from the managers' own reports, for the funds that publish no daily net assets.
 
-Centras (three funds) and UD Capital (UDC Progress) publish a monthly report of the fund's net assets;
-the National Bank's monthly figures come about a month later and, for Centras, with gaps. This module:
+Centras (three funds), UD Capital (UDC Progress) and BCC Invest (five funds) publish a monthly report of
+the fund's net assets; the National Bank's monthly figures come about a month later and, for Centras, with
+gaps. This module:
 
-  1. finds the reports: Centras lists every file in the fund page's code; UD Capital has a page per year.
+  1. finds the reports: Centras lists every file in the fund page's code; UD Capital has a page per year;
+     BCC Invest's list is served as ordinary pages (/invoice, /invoice?page=2, ...) with the file links in
+     the page data - read as a visitor opening those pages (the list's API behind the page buttons is
+     protected by Altcha and is not used).
      A month with no listed file is tried under the name its neighbours use (a report can sit on the
      server without a link - Казначейство on 01.05.2025);
   2. reads each report: the PDF's text, or OCR of the scan in several renderings;
   3. keeps a figure only when the report checks itself - assets - liabilities = net assets to the tiyn
      (Centras) or in both columns (UD Capital, thousands of tenge) - in the text, or in at least two OCR
-     renderings that agree; a UD Capital figure that does not check is kept when the next report's
-     opening column gives the same number;
+     renderings that agree; a UD Capital or BCC figure (the regulator's form, with the month's opening
+     column) is also taken from the next report's opening column when its own report does not read;
   4. stores the result in the table uk_reports, next to uk_reports.csv (the history checked by hand).
 
 The date of a report is the date printed in it ("на 01.05.2025"), not the one in the file name.
@@ -36,6 +40,8 @@ logger = logging.getLogger("kzfunds.uk_reports")
 CENTRAS_FILES = "https://cesec.kz/download/files/"
 UDC_YEAR = "https://udcapital.kz/ezhemesyachnye-otchety-o-sostave-aktivov-fonda/year/{year}"
 UDC_HOST = "https://udcapital.kz"
+BCC_LIST = "https://www.bcc-invest.kz/invoice"
+BCC_PAGES = 4  # reports come out around the 10th; four pages of five hold every fund's latest month
 
 # fund id -> (kind, fund page, file-name pattern of its monthly reports). Centras files are matched by
 # name, not by folder: a report can sit in another fund's folder (Казначейство on 01.11.2024 is in the
@@ -45,12 +51,22 @@ FUNDS = {
     "centras_euro": ("centras", "https://cesec.kz/ipif-fond-evroobligaciy/", r"(?:^|[_/])FE[_.]|Evroobligac|_FE_"),
     "centras_global": ("centras", "https://cesec.kz/ipif-sentras-globalnye-rynki/", r"(?:^|[_/])GR[_.]|_GR_|globalnye_rynki_/\d|globalnye_rynki_/20"),
     "udc_progress": ("udc", None, None),
+    # BCC: the fund's name as report titles give it, in Russian and Kazakh («KASE Индексі»)
+    "bcc_elite": ("bcc", None, r"BCC Elite"),
+    "bcc_wardat": ("bcc", None, r"Wardat al hayat"),
+    "bcc_kasx": ("bcc", None, r"«Индекс KASE»|«KASE Индекс"),
+    "bcc_mbm": ("bcc", None, r"MBM Index KASE"),
+    "bcc_euro": ("bcc", None, r"BCC Euro"),
 }
 # A word the report itself prints for the fund; a report naming another fund is not taken.
 FUND_WORDS = {"centras_kazn": "азначейств", "centras_euro": "еврооблигац", "centras_global": "лобальные рынки"}
 
 _MONTHS = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8,
-           "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12}
+           "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12,
+           # Kazakh, as in BCC's report titles
+           "қаңтар": 1, "ақпан": 2, "наурыз": 3, "сәуір": 4, "мамыр": 5, "маусым": 6, "шілде": 7, "тамыз": 8,
+           "қыркүйек": 9, "қазан": 10, "қараша": 11, "желтоқсан": 12}
+RETRY_DAYS = 30  # a report that did not read is tried again after this many days, not on every run
 # OCR renderings tried for a scan, cheapest first: (dpi, tesseract page segmentation mode).
 OCR_VARIANTS = [(300, 4), (400, 4), (400, 6), (500, 6), (300, 6), (600, 4)]
 
@@ -115,6 +131,49 @@ def udc_listed(pages: dict[int, str]) -> list[Report]:
     return out
 
 
+def bcc_listed(objs: list[dict], fund_id: str, name: str) -> list[Report]:
+    """BCC's monthly activity reports of the fund - they hold the regulator's form with assets,
+    liabilities and net assets: «Ежемесячный отчет о деятельности фонда ... за октябрь 2026 года», in
+    Kazakh «... 2026 жылдың Қазан айындағы қызметі туралы айлық есебі». The other monthly entry
+    («Ежемесячный отчет ИПИФ «X» за ...») is the fund's fact sheet with net assets rounded to a thousand
+    tenge and nothing to check them against - not used. A report for October is the one at 01.11."""
+    out = []
+    for o in objs:
+        t, url = str(o.get("title") or ""), str(o.get("file_path") or "")
+        if not re.search(name, t, re.I) or not url.endswith(".pdf") or not re.search(r"деятельност|қызметі туралы", t, re.I):
+            continue
+        m = (re.search(r"за\s+([а-яё]+)\s+(20\d\d)", t, re.I)
+             or re.search(r"(20\d\d)\s+жыл\w*\s+([а-яёәіңғүұқөһ]+)\s+ай", t, re.I))
+        if not m:
+            continue
+        mon, year = (m.group(1), m.group(2)) if m.group(1)[0].isalpha() else (m.group(2), m.group(1))
+        if not _month(mon):
+            continue
+        m = type("M", (), {"group": lambda self, i, g=(None, mon, year): g[i]})()
+        nxt = (pd.Period(f"{m.group(2)}-{_month(m.group(1)):02d}", "M") + 1).start_time.date().isoformat()
+        out.append(Report(fund_id, nxt, url))
+    return out
+
+
+_bcc_cache: list[dict] | None = None
+
+
+def bcc_objects() -> list[dict]:
+    """The report entries of the first BCC_PAGES list pages (read once per run)."""
+    global _bcc_cache
+    if _bcc_cache is None:
+        from kzfunds.sources.bcc import nuxt_objects
+        objs = []
+        for n in range(1, BCC_PAGES + 1):
+            page = http.get_text(BCC_LIST if n == 1 else f"{BCC_LIST}?page={n}")
+            found = nuxt_objects(page, "file_path")
+            if not found:
+                break
+            objs += found
+        _bcc_cache = objs
+    return _bcc_cache
+
+
 def _months(first: str, last: str) -> list[str]:
     p, end = pd.Period(first, "M"), pd.Period(last, "M")
     out = []
@@ -172,7 +231,11 @@ def ocr_text(pdf: str, dpi: int, psm: int, pages: int) -> str:
 
 def _parse(kind: str, text: str) -> dict:
     res = regform.parse_composition(text) if kind == "centras" else regform.parse(text)
-    if kind == "udc" and res.get("nav_end") is not None:  # the UD Capital form is in thousands of tenge
+    # The regulator's form (UD Capital, BCC) is in thousands of tenge; OCR can lose the heading that says
+    # so, hence no reliance on it - except a report that states another unit, which is not taken.
+    if kind != "centras" and res.get("unit") == "валюта фонда":
+        return {**res, "checked": False}
+    if kind != "centras" and res.get("nav_end") is not None:
         for k in ("nav_end", "nav_start", "assets_end", "liab_end"):
             if res.get(k) is not None:
                 res[k] = res[k] * 1000
@@ -215,10 +278,63 @@ def known_months(fund_id: str) -> set[str]:
     return have
 
 
+def units_confirm(fid: str, d: str, nav: float, ctx) -> str | None:
+    """A Centras figure that did not check itself (OCR misread another line) is still kept when it gives
+    the same number of units as a neighbouring month's checked figure, to 0.01 unit, and the Central
+    Depository shows no placement or redemption in between: units cannot change without them.
+    Returns the explanation to store, or None. ctx: metrics.load(), with refresh_uk_reports applied."""
+    from kzfunds import metrics
+    from kzfunds.funds import FUNDS as ALL
+
+    f = next(x for x in ALL if x.id == fid)
+    if f.isin not in metrics.CSD_MONTHS:
+        return None
+    ops, last = metrics.CSD_MONTHS[f.isin]
+    s = ctx.nav[ctx.nav["fund_id"] == fid][["date", "unit_price"]].dropna()
+    s = s.assign(date=pd.to_datetime(s["date"]).dt.date).set_index("date")["unit_price"].sort_index()
+    known = dict(metrics.UK_REPORTS.get(fid, {}))
+    nb = ctx.nb[ctx.nb["fund_id"] == fid] if not ctx.nb.empty else pd.DataFrame()
+    known.update({r: float(v) for r, v in zip(nb.get("report_date", []), nb.get("net_assets_kzt", []))})
+
+    def units(rd: str, v: float) -> float | None:
+        day = date.fromisoformat(rd) - pd.Timedelta(days=1)
+        day = day.date() if hasattr(day, "date") else day
+        p = s[s.index <= day]
+        if p.empty or (day - p.index[-1]).days > 4:
+            return None
+        rate = metrics.rate_on(ctx, f.currency, p.index[-1])
+        return v / (float(p.iloc[-1]) * rate) if rate else None
+
+    u = units(d, nav)
+    if u is None:
+        return None
+    this_m = pd.Period(d, "M") - 1  # the month the report closes
+    for other, quiet in (((pd.Period(d, "M") - 1).start_time.date().isoformat(), this_m),  # previous report
+                         ((pd.Period(d, "M") + 1).start_time.date().isoformat(), this_m + 1)):  # next report
+        if other not in known or str(quiet) > last or str(quiet) in ops:
+            continue
+        uo = units(other, known[other])
+        if uo is not None and abs(uo - u) < 0.01:
+            return (f"строка отчёта распознана с ошибкой; СЧА подтверждена числом паёв {u:.3f}".replace(".", ",") + f" — как в отчёте на "
+                    f"{date.fromisoformat(other):%d.%m.%Y}; операций с паями за {quiet.strftime('%m.%Y')} по ЦД не было")
+    return None
+
+
+def recently_failed() -> set[str]:
+    """URLs of reports that did not read in the last RETRY_DAYS days (table uk_reports_failed)."""
+    t = db.read("uk_reports_failed")
+    if t.empty:
+        return set()
+    cut = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=RETRY_DAYS)).isoformat()
+    return set(t.loc[t["fetched_at"] >= cut, "source"])
+
+
 def discover(fund_id: str) -> list[Report]:
     kind, page_url, folder = FUNDS[fund_id]
     if kind == "centras":
         listed = centras_listed(http.get_text(page_url), fund_id, folder)
+    elif kind == "bcc":
+        return [r for r in bcc_listed(bcc_objects(), fund_id, folder) if r.report_date > clean.window_start().isoformat()]
     else:
         years = range(clean.window_start().year, date.today().year + 1)
         listed = udc_listed({y: http.get_text(UDC_YEAR.format(year=y)) for y in years})
@@ -232,7 +348,9 @@ def discover(fund_id: str) -> list[Report]:
 def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
     """New monthly reports of the funds, checked; appended to the table uk_reports. Returns what was added."""
     fetched_at = fetched_at or db.now()
-    rows = []
+    rows, failed = [], []
+    skip = recently_failed()
+    ctx = None  # metrics context for the units check, loaded when first needed
     for fid in fund_ids or FUNDS:
         kind = FUNDS[fid][0]
         try:
@@ -243,7 +361,7 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
         have = known_months(fid)
         found = {}
         for r in sorted(reports, key=lambda r: r.report_date):
-            if r.report_date in have or found.get(r.report_date, (None, {}))[1].get("checked"):
+            if r.report_date in have or r.url in skip or found.get(r.report_date, (None, {}))[1].get("checked"):
                 continue
             with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
                 try:
@@ -264,12 +382,20 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
             if as_of and as_of != r.report_date:
                 logger.warning("%s: %s says %s, listed as %s - skipped", fid, r.url, as_of, r.report_date)
                 continue
+            if kind == "centras" and not res.get("checked") and res.get("nav_end") is not None:
+                if ctx is None:
+                    from kzfunds import metrics
+                    ctx = metrics.load()
+                    metrics.refresh_uk_reports(ctx.nb)
+                why = units_confirm(fid, r.report_date, res["nav_end"], ctx)
+                if why:
+                    res = {**res, "checked": True, "method": why, "assets_end": None, "liab_end": None}
             found[r.report_date] = (r, res)
             logger.info("%s %s: %s (%s)", fid, r.report_date, res.get("nav_end"), res["method"])
         # UD Capital's form also prints the net assets at the start of the month - the previous month's end.
         # A month whose own report is missing or does not read takes it from the next report, when that
         # report checked itself in both columns (as the history in uk_reports.csv was filled by hand).
-        if kind == "udc":
+        if kind in ("udc", "bcc"):
             for d in sorted(found):
                 r, res = found[d]
                 prev = (pd.Period(d, "M") - 1).start_time.date().isoformat()
@@ -283,6 +409,8 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
             r, res = found[d]
             if not res.get("checked"):
                 logger.warning("%s %s: report did not check (%s) - not stored", fid, d, r.url)
+                failed.append({"fund_id": fid, "report_date": d, "source": r.url, "method": res.get("method"),
+                               "fetched_at": fetched_at})
                 continue
             rows.append({"fund_id": fid, "report_date": d, "net_assets_kzt": res["nav_end"],
                          "assets_kzt": res.get("assets_end"), "liabilities_kzt": res.get("liab_end"),
@@ -292,4 +420,6 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
                                       "source", "linked", "method", "fetched_at"])
     if not out.empty:
         db.append("uk_reports", out)
+    if failed:
+        db.append("uk_reports_failed", pd.DataFrame(failed))
     return out
