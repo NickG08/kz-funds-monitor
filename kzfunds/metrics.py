@@ -416,61 +416,33 @@ FUND_NOTES = {
                      "В марте 2025 года плечо закрыто. Источник: структура активов фондов, Нацбанк.",
 }
 
-# Redemptions of units, Alatau City Invest funds (the only manager whose daily unit count we have and whose
-# extraordinary redemptions are announced). Each row is a fall in the number of units in our data on that day:
-# kind "window" — the regular quarterly window (15 Jan/Apr/Jul/Oct); "extra" — an extraordinary redemption by the
-# manager's decision (rules ch. 5, p. 54), with the notice or report that confirms it; "outside" — a fall outside
-# the windows that no notice, report, KASE or Telegram post explains (checked 25.11.2026). (fund, day, kind, units redeemed, units before, money out, source)
-REDEMPTIONS = [
-    ("alatau_allga", "2024-08-29", "outside", 45.0, 2164.01, 44842, "ежедневные данные УК"),
-    ("alatau_dostar", "2024-09-05", "outside", 109.0, 5290.07, 1109686, "ежедневные данные УК"),
-    ("alatau_dostar", "2026-11-05", "outside", 295.03, 3225.07, 3472986, "ежедневные данные УК"),
-    ("alatau_allem", "2024-01-15", "window", 94.22, 10766.51, 92177, "ежедневные данные УК"),
-    ("alatau_allem", "2024-01-29", "extra", 227.85, 10672.3, 223149, "отчёт УК за январь 2024: снижение активов «на фоне выхода пайщиков фонда»"),
-    ("alatau_allem", "2025-07-18", "extra", 75.44, 10447.98, 87147, "Alatau City Invest, сообщение от 17.07.2025"),
-    ("alatau_allem", "2026-10-15", "window", 81.0, 10372.54, 97194, "ежедневные данные УК"),
-    ("alatau_allga", "2024-01-15", "window", 505.84, 2669.85, 502731, "ежедневные данные УК"),
-    ("alatau_allga", "2024-10-15", "window", 747.82, 2119.01, 736215, "ежедневные данные УК"),
-    ("alatau_allga", "2024-11-27", "extra", 26.0, 1371.2, 25872, "Alatau City Invest, сообщение от 25.11.2024"),
-    ("alatau_allga", "2024-12-03", "extra", 56.0, 1345.2, 54309, "Alatau City Invest, сообщение от 29.11.2024"),
-    ("alatau_allga", "2025-01-15", "window", 386.95, 1289.2, 376722, "ежедневные данные УК"),
-    ("alatau_allga", "2025-07-18", "extra", 125.89, 939.51, 127790, "Alatau City Invest, сообщение от 17.07.2025"),
-    ("alatau_allga", "2025-08-29", "extra", 9.0, 813.61, 9383, "Alatau City Invest, сообщение от 28.08.2025"),
-    ("alatau_allga", "2025-09-02", "extra", 23.0, 804.61, 23801, "Alatau City Invest, сообщение от 29.08.2025"),
-    ("alatau_allga", "2025-09-19", "extra", 29.0, 781.61, 31160, "Alatau City Invest, сообщение от 18.09.2025"),
-    ("alatau_allga", "2025-12-30", "extra", 21.0, 752.61, 23402, "Alatau City Invest, сообщение от 29.12.2025"),
-    ("alatau_allga", "2026-01-15", "window", 54.0, 731.61, 60620, "ежедневные данные УК"),
-    ("alatau_allga", "2026-03-20", "extra", 10.0, 677.61, 10544, "Alatau City Invest, сообщение от 20.03.2026"),
-    ("alatau_allga", "2026-05-08", "extra", 20.0, 667.61, 23865, "Alatau City Invest, сообщение от 06.05.2026"),
-    ("alatau_allga", "2026-07-15", "window", 27.5, 647.61, 33501, "ежедневные данные УК"),
-    ("alatau_dostar", "2024-02-02", "extra", 840.0, 15034.76, 10674187, "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»"),
-    ("alatau_dostar", "2024-02-22", "extra", 780.0, 14194.76, 9826935, "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»"),
-    ("alatau_dostar", "2024-04-15", "window", 3876.0, 13414.76, 50017615, "ежедневные данные УК"),
-    ("alatau_dostar", "2024-04-19", "window", 251.0, 9538.76, 3252241, "ежедневные данные УК"),
-    ("alatau_dostar", "2024-07-15", "window", 4343.96, 9287.76, 43580308, "ежедневные данные УК"),
-    ("alatau_dostar", "2024-11-07", "extra", 115.0, 5181.07, 1191699, "Alatau City Invest, сообщение от 06.11.2024"),
-    ("alatau_dostar", "2024-11-27", "extra", 95.0, 5066.07, 991459, "Alatau City Invest, сообщение от 25.11.2024"),
-    ("alatau_dostar", "2024-12-24", "extra", 85.0, 4971.07, 902987, "Alatau City Invest, сообщение от 23.12.2024"),
-    ("alatau_dostar", "2025-02-07", "extra", 87.0, 4886.07, 931705, "Alatau City Invest, сообщение от 30.01.2025"),
-    ("alatau_dostar", "2025-02-12", "extra", 90.0, 4799.07, 959671, "Alatau City Invest, сообщение от 11.02.2025"),
-    ("alatau_dostar", "2025-04-01", "extra", 136.0, 4709.07, 1473187, "Alatau City Invest, сообщение от 31.03.2025"),
-    ("alatau_dostar", "2025-07-15", "window", 130.0, 4573.07, 1470364, "ежедневные данные УК"),
-    ("alatau_dostar", "2025-08-29", "extra", 137.0, 4443.07, 1578738, "Alatau City Invest, сообщение от 28.08.2025"),
-    ("alatau_dostar", "2025-09-10", "extra", 142.0, 4306.07, 1637299, "Alatau City Invest, сообщение от 09.09.2025"),
-    ("alatau_dostar", "2025-10-15", "window", 189.0, 4164.07, 2204437, "ежедневные данные УК"),
-    ("alatau_dostar", "2025-11-21", "extra", 129.0, 3975.07, 1495693, "Alatau City Invest, сообщение от 20.11.2025"),
-    ("alatau_dostar", "2025-12-30", "extra", 111.0, 3846.07, 1284341, "Alatau City Invest, сообщение от 29.12.2025"),
-    ("alatau_dostar", "2026-02-27", "extra", 179.0, 3735.07, 2101457, "Alatau City Invest, сообщение от 26.02.2026"),
-    ("alatau_dostar", "2026-04-15", "window", 37.0, 3556.07, 431415, "ежедневные данные УК"),
-    ("alatau_dostar", "2026-06-04", "extra", 175.0, 3519.07, 2073550, "Alatau City Invest, сообщение от 03.06.2026"),
-    ("alatau_dostar", "2026-07-15", "window", 46.0, 3344.07, 539556, "ежедневные данные УК"),
-    ("alatau_dostar", "2026-10-15", "window", 73.0, 3298.07, 859160, "ежедневные данные УК"),
-    ("alatau_harmoney", "2024-04-15", "window", 5147.46, 11606.21, 84489786, "ежедневные данные УК"),
-    ("alatau_harmoney", "2025-10-15", "window", 3243.0, 13391.76, 68085927, "ежедневные данные УК"),
-    ("alatau_harmoney", "2026-04-15", "window", 113.0, 10148.76, 2180139, "ежедневные данные УК"),
-    ("alatau_harmoney", "2026-07-15", "window", 257.0, 10035.76, 5320344, "ежедневные данные УК"),
-    ("alatau_harmoney", "2026-10-15", "window", 210.0, 9778.76, 4332191, "ежедневные данные УК"),
-]
+# Alatau City Invest's extraordinary redemptions (rules ch. 5, p. 54): the manager announces each in the news on
+# its site - kzfunds/alatau_notices.csv (read 30.11.2026) and table alatau_notices for new ones, see
+# sources/alatau_news.py. A fall in units on the announced day, or within REDEMPTION_NOTICE_DAYS after it, is an
+# extraordinary redemption. Three were not announced in the news; the manager's monthly reports explain them.
+EXTRA_FROM_REPORTS = {
+    ("alatau_allem", "2024-01-29"): "отчёт УК за январь 2024: снижение активов «на фоне выхода пайщиков фонда»",
+    ("alatau_dostar", "2024-02-02"): "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»",
+    ("alatau_dostar", "2024-02-22"): "отчёт УК за февраль 2024: снижение СЧА «обусловлено процессом обратного выкупа паев»",
+}
+REDEMPTION_NOTICE_DAYS = 3
+
+
+def redemption_notices(fund_id: str) -> dict[date, str]:
+    """Day of an announced extraordinary redemption -> its source, for the fund."""
+    out = {date.fromisoformat(d): src for (fid, d), src in EXTRA_FROM_REPORTS.items() if fid == fund_id}
+    frames = []
+    path = Path(__file__).with_name("alatau_notices.csv")
+    if path.exists():
+        frames.append(pd.read_csv(path))
+    auto = db.read("alatau_notices")
+    if not auto.empty:
+        frames.append(auto)
+    for df in frames:
+        for r in df[df["fund_id"] == fund_id].itertuples():
+            out.setdefault(date.fromisoformat(r.redeem_date),
+                           f"Alatau City Invest, сообщение от {date.fromisoformat(r.notice_date):%d.%m.%Y}")
+    return out
 
 
 # Funds without daily net assets whose number of units is known not to change over a range of month ends
@@ -514,12 +486,6 @@ def _num_ru(x: float, nd: int = 0) -> str:
     return t[:-3] if t.endswith(",00") else t
 
 
-def redemptions(f: Fund) -> list[dict]:
-    """The fund's extraordinary redemptions, oldest first: shown like payouts (a dot on the line and a table)."""
-    ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
-    return _csd_check(f, [{"d": d, "kind": kind, "units": du, "units_before": u0, "share": du / u0, "flow": flow, "ccy": ccy,
-                           "src": src} for fid, d, kind, du, u0, flow, src in sorted(REDEMPTIONS, key=lambda r: r[1]) if fid == f.id])
-
 # Redemption windows from the funds' rules (checked 26.11.2026 on the managers' fund pages and rules files):
 # (valid from, valid to, months, day, days after the day within which units are written off, source).
 # A fall in units over a window (units before the day vs. after the lag) is the redemption in that window;
@@ -540,6 +506,11 @@ WINDOW_RULES = {
     "ffin_goodwill": [(_D0, _D1, _Q, 15, 4)],
     # rules: 25th "or at the manager's discretion"; before 10.2024 the manager's daily data are a day or two off
     "forte_tabys": [(_D0, _D1, _Q, 20, 12)],
+    # Alatau City Invest: 15 Jan/Apr/Jul/Oct (rules ch. 5); extraordinary redemptions besides, see redemption_notices
+    "alatau_harmoney": [(_D0, _D1, _Q, 15, 4)],
+    "alatau_allem": [(_D0, _D1, _Q, 15, 4)],
+    "alatau_allga": [(_D0, _D1, _Q, 15, 4)],
+    "alatau_dostar": [(_D0, _D1, _Q, 15, 4)],
 }
 # Day-to-day noise of the unit count (net assets ÷ price): BCC «Разумный баланс» publishes the price to two decimals
 # (±0.13% in units), TABYS and BCC «Валютный» sometimes give net assets and price for neighbouring days.
@@ -593,6 +564,20 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
     ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
     out, covered = [], set()
     first, last = d.index[0], d.index[-1]
+    extra = {}  # day of the fall -> source of the announcement
+    for day, src in redemption_notices(f.id).items():
+        # every fall in the days after the announced one that did not come back within two days: a redemption
+        # can run over several days
+        falls = d[(d.index >= day) & (d.index <= day + timedelta(days=REDEMPTION_NOTICE_DAYS)) & (d["du"] < 0)]
+        for x, r in falls.iterrows():
+            if -r["du"] / (r["u"] - r["du"]) > thr and d.loc[d.index > x, "du"].iloc[:2].sum() < 0.7 * -r["du"]:
+                extra[x] = src
+    for x, src in extra.items():
+        r = d.loc[x]
+        u0 = r["u"] - r["du"]
+        out.append({"d": str(x), "kind": "extra", "units": round(float(-r["du"]), 2), "units_before": round(float(u0), 2),
+                    "share": float(-r["du"] / u0), "flow": round(float(-r["du"]) * float(r["unit_price"])), "ccy": ccy,
+                    "src": src})
     for a, b, months, day, lag in rules:
         for y in range(first.year, last.year + 1):
             for m in months:
@@ -610,26 +595,33 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
                     if post.empty:
                         continue
                 u0, u1 = pre["u"].iloc[-1], post["u"].iloc[-1]
-                # Redeemed units: the net fall over the window, or the largest single fall that did not come back
-                # within two days (purchases in the same window can hide a redemption in the net figure).
-                single, day_out = 0.0, None
-                for x, r in post[post["du"] < 0].iterrows():
+                announced = post.index.isin(list(extra))  # an extraordinary redemption inside the window's days
+                u1 += -post.loc[announced, "du"].sum()
+                net = u0 - u1
+                # Each day of the window on which units fell and did not come back within two days is a redemption
+                # of its own (a window's redemptions can run over several days), its money at that day's unit price.
+                days = []
+                for x, r in post[(post["du"] < 0) & ~announced].iterrows():
                     back = d.loc[d.index > x, "du"].iloc[:2].sum()
-                    if back < 0.7 * -r["du"] and -r["du"] > single:
-                        single, day_out = -r["du"], x
-                red = max(u0 - u1, single)
-                if red / u0 <= thr:
+                    if back < 0.7 * -r["du"]:
+                        days.append((x, float(-r["du"]), float(r["u"] - r["du"]), float(r["unit_price"])))
+                if max(net, sum(x[1] for x in days)) / u0 <= thr:
                     continue
-                if day_out is None:
-                    day_out = post["du"].idxmin()
-                if (f.id, str(day_out)) in REDEMPTION_EVENT_DAYS:
-                    continue
-                out.append({"d": str(day_out), "kind": "window", "units": round(float(red), 2), "units_before": round(float(u0), 2),
-                            "share": float(red / u0), "flow": round(float(red) * float(post["unit_price"].iloc[-1])),
-                            "ccy": ccy, "src": "ежедневные данные УК"})
+                kept = [list(x) for x in days if x[1] / x[2] > thr]
+                if not kept:  # falls each within the noise, together above it: the net fall, on the largest one's day
+                    x = post["du"].idxmin()
+                    kept = [[x, float(net), float(u0), float(d.loc[x, "unit_price"])]]
+                else:  # smaller falls of the same window (each within the noise) join its largest day
+                    small = sum(x[1] for x in days if x[1] / x[2] <= thr)
+                    max(kept, key=lambda x: x[1])[1] += small
+                for x, du, before, px in kept:
+                    if (f.id, str(x)) in REDEMPTION_EVENT_DAYS:
+                        continue
+                    out.append({"d": str(x), "kind": "window", "units": round(du, 2), "units_before": round(before, 2),
+                                "share": du / before, "flow": round(du * px), "ccy": ccy, "src": "ежедневные данные УК"})
     imprecise_to = NAV_IMPRECISE.get(f.id, ("",))[0]
     for x, r in d[d["du"] / d["u"].shift(1) < -thr].iterrows():
-        if x in covered or (f.id, str(x)) in REDEMPTION_EVENT_DAYS or str(x) < imprecise_to:
+        if x in covered or x in extra or (f.id, str(x)) in REDEMPTION_EVENT_DAYS or str(x) < imprecise_to:
             continue
         after = d.loc[d.index > x, "du"].iloc[:3].sum()
         if abs(r["du"] + after) < 0.3 * abs(r["du"]):
@@ -722,10 +714,6 @@ def events(f: Fund, divs: list[dict]) -> list[dict]:
     out = [{"d": x["ex"], "k": "pay", "s": f"выплата {x['share']:.2%}".replace(".", ","),
             "t": f"Выплата дохода: {x['amount']:.4g} {f.currency} на пай ({x['share']:.2%} цены)".replace(".", ",")}
            for x in divs]
-    out += [{"d": r["d"], "k": "redeem", "s": f"выкуп {_num_ru(100 * r['share'], 1)}%",
-             "t": f"{ {'window': 'Выкуп паёв в плановое окно', 'outside': 'Выкуп паёв вне планового окна'}.get(r['kind'], 'Внеочередной выкуп паёв')}: "
-                  f"{_num_ru(r['units'], 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
-                  f"ушло около {_num_ru(r['flow'])} {r['ccy']}"} for r in redemptions(f)]
     out += [{"d": d, "k": "event", "s": short, "t": text} for (fid, d), (short, text) in JUMP_CAUSES.items() if fid == f.id]
     out += [{"d": d, "k": "issue" if issue else "event", "s": short, "t": text}
             for (fid, d), (short, text, issue) in FUND_EVENTS.items() if fid == f.id]
@@ -1114,7 +1102,7 @@ def build() -> dict:
                 "ret_px": returns(ctx, f, s) if divs else None,
                 "cal": calendar_years(ctx, f, s_ret, divs),
                 "divs": divs,
-                "redeem": redemptions(f),
+                "redeem": [],
                 "pay_pol": None if len(divs) else PAY_POLICY.get(f.id),
                 "units_const": UNITS_CONST.get(f.id),
                 "units_m": units_m,
@@ -1128,7 +1116,8 @@ def build() -> dict:
         )
         for r in window_redemptions(f, s):
             rows[-1]["redeem"].append(r)
-            label = {"window": "Выкуп паёв в плановое окно", "outside": "Выкуп паёв вне планового окна"}[r["kind"]]
+            label = {"window": "Выкуп паёв в плановое окно", "outside": "Выкуп паёв вне планового окна",
+                     "extra": "Внеочередной выкуп паёв по решению УК"}[r["kind"]]
             rows[-1]["events"].append({"d": r["d"], "k": "redeem", "s": f"выкуп {_num_ru(100 * r['share'], 1)}%",
                 "t": f"{label}: {_num_ru(r['units'], 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
                      f"ушло около {_num_ru(r['flow'])} {r['ccy']}"})

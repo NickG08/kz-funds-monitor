@@ -14,7 +14,7 @@ import pandas as pd
 from kzfunds import clean, db, uk_reports
 from kzfunds.funds import FUNDS
 from kzfunds.sources import fetch as fetch_fund
-from kzfunds.sources import benchmarks, dividends, kase, nationalbank, rates
+from kzfunds.sources import alatau_news, benchmarks, dividends, kase, nationalbank, rates
 
 logger = logging.getLogger("kzfunds.pipeline")
 
@@ -101,6 +101,11 @@ def run(funds=FUNDS) -> dict:
         logger.info("Managers' reports: %d new months", len(added))
     except Exception as e:
         logger.error("Managers' reports failed: %s", e)
+    try:  # Alatau City Invest's notices of extraordinary redemptions
+        notices = alatau_news.collect(fetched_at)
+        logger.info("Alatau redemption notices: %d new", len(notices))
+    except Exception as e:
+        logger.error("Alatau redemption notices failed: %s", e)
     return {"run_id": run_id, "ok": int((results["status"] == "ok").sum()), "total": len(results)}
 
 

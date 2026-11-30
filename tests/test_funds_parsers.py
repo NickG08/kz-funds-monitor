@@ -316,3 +316,53 @@ def test_udc_payout_list():
     df = parse_udc(page, "KZPF00000751", "USD")
     assert list(df["register_date"]) == ["2026-02-24", "2024-01-22"]
     assert list(df["per_unit"]) == [270.0, 212.0]
+
+
+def test_alatau_notice_fund_and_day_come_from_the_text_not_the_title():
+    from kzfunds.sources.alatau_news import listed, parse_notice
+
+    text = ("Внеочередной выкуп паев Интервального паевого инвестиционного фонда «harMONEY» (03.06.26) 03.06.2026 "
+            "Акционерное общество «Alatau City Invest» уведомляет пайщиков Интервального паевого инвестиционного "
+            "фонда «doSTAR» (далее – ИПИФ «doSTAR»), находящийся под управлением Компании, о том, что «4» июня "
+            "2026 г. пройдет внеочередной выкуп паев ИПИФ «doSTAR». Согласно пункту 54 главы 5 Правил ...")
+    assert parse_notice(text) == [("alatau_dostar", "2026-06-04")]
+    two = "о том, что «18» июля 2025 г. пройдет внеочередной выкуп паев ИПИФ «allEM» и «allGA». Согласно"
+    assert parse_notice(two) == [("alatau_allem", "2025-07-18"), ("alatau_allga", "2025-07-18")]
+    assert parse_notice("Выплата дивидендов по акциям") is None
+    page = '<span>17.07.2025</span><a href="/news/vneocherednoi-vikup-paev-x-170725">'
+    assert listed(page) == [("2025-07-17", "/news/vneocherednoi-vikup-paev-x-170725")]
+
+
+def test_announced_redemption_inside_a_window_is_extraordinary_and_not_counted_twice(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    days = pd.date_range("2025-06-01", "2025-08-10").date
+    units = [1000.0] * len(days)
+    i15, i18 = list(days).index(date(2025, 7, 15)), list(days).index(date(2025, 7, 18))
+    for k in range(i15, len(days)):
+        units[k] -= 50     # the window: 50 units on the 15th
+    for k in range(i18, len(days)):
+        units[k] -= 20     # announced: 20 units on the 18th, inside the window's four days
+    s = pd.DataFrame({"date": days, "unit_price": 10.0, "net_assets": [u * 10.0 for u in units]})
+    monkeypatch.setattr(metrics, "redemption_notices",
+                        lambda fid: {date(2025, 7, 18): "Alatau City Invest, сообщение от 17.07.2025"})
+    monkeypatch.setattr(metrics, "_csd_check", lambda f, recs: recs)
+    got = {(r["d"], r["kind"]): r["units"] for r in metrics.window_redemptions(BY_ID["alatau_allga"], s)}
+    assert got == {("2025-07-15", "window"): 50.0, ("2025-07-18", "extra"): 20.0}
+
+
+def test_an_announced_redemption_over_two_days_gives_two_rows(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    days = pd.date_range("2025-08-01", "2025-09-20").date
+    units = [1000.0] * len(days)
+    for day, n in ((date(2025, 8, 29), 30), (date(2025, 8, 30), 10)):
+        for k in range(list(days).index(day), len(days)):
+            units[k] -= n
+    s = pd.DataFrame({"date": days, "unit_price": 10.0, "net_assets": [u * 10.0 for u in units]})
+    monkeypatch.setattr(metrics, "redemption_notices", lambda fid: {date(2025, 8, 29): "сообщение от 28.08.2025"})
+    monkeypatch.setattr(metrics, "_csd_check", lambda f, recs: recs)
+    got = {(r["d"], r["kind"]): r["units"] for r in metrics.window_redemptions(BY_ID["alatau_dostar"], s)}
+    assert got == {("2025-08-29", "extra"): 30.0, ("2025-08-30", "extra"): 10.0}
