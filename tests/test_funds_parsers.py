@@ -377,3 +377,26 @@ def test_an_announced_redemption_over_two_days_gives_two_rows(monkeypatch):
     monkeypatch.setattr(metrics, "_csd_check", lambda f, recs: recs)
     got = {(r["d"], r["kind"]): r["units"] for r in metrics.window_redemptions(BY_ID["alatau_dostar"], s)}
     assert got == {("2025-08-29", "extra"): 30.0, ("2025-08-30", "extra"): 10.0}
+
+
+def test_a_one_day_wrong_net_assets_is_restored_from_units_and_price():
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    metrics.NAV_RESTORED.clear()
+    days = pd.date_range("2024-05-01", "2024-05-31").date
+    price = [100.0 + i * 0.1 for i in range(len(days))]
+    nav = [p * 1000 for p in price]          # 1000 units throughout
+    i = list(days).index(date(2024, 5, 24))
+    nav[i] = 856_000.0                        # the manager published another day's figure
+    s = pd.DataFrame({"date": days, "unit_price": price, "net_assets": nav, "net_assets_kzt": nav})
+    out = metrics.restore_nav(BY_ID["ffin_goodwill"], s)
+    assert abs(out.at[i, "net_assets"] - price[i] * 1000) < 1e-6
+    assert metrics.NAV_RESTORED[("ffin_goodwill", "2024-05-24")][0] == 856_000.0
+    # units differ before and after: not restored
+    metrics.NAV_RESTORED.clear()
+    nav2 = list(nav); nav2[i + 1] = price[i + 1] * 1100
+    for k in range(i + 1, len(days)):
+        nav2[k] = price[k] * 1100
+    out2 = metrics.restore_nav(BY_ID["ffin_goodwill"], s.assign(net_assets=nav2, net_assets_kzt=nav2))
+    assert out2.at[i, "net_assets"] == 856_000.0 and not metrics.NAV_RESTORED

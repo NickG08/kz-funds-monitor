@@ -706,7 +706,7 @@ def with_ref_prices(ctx: Context, f: Fund, s: pd.DataFrame) -> pd.DataFrame:
 
 
 # Flags that explain the data rather than question it.
-INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx")
+INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx", "navfix")
 
 
 def events(f: Fund, divs: list[dict]) -> list[dict]:
@@ -970,6 +970,12 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
                                             f"{f.currency}) похожа на ошибку: число паёв в этот день резко меняется и на следующий "
                                             f"день возвращается, чего не бывает без выпуска и погашения паёв. День не показан на "
                                             f"графике СЧА; приток денег клиентов за периоды с этим днём не считаем"})
+        sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
+        for (fid, d), (pub, res) in sorted(NAV_RESTORED.items()):
+            if fid == f.id:
+                out.append({"k": "navfix", "t": f"СЧА на {date.fromisoformat(d):%d.%m.%Y} на сайте УК — {_ru(pub, 0)} {sym}, "
+                                                f"с ошибкой: число паёв накануне и на следующий день одинаково, а в этот день "
+                                                f"отличается. СЧА восстановлена: паи × цена пая этого дня = {_ru(res, 0)} {sym}"})
         for d in glitch_days(f.id):
             out.append({"k": "navbad", "t": NAV_GLITCH_DAYS[(f.id, d)] + ". День не показан на графике СЧА и в притоке "
                                             "денег клиентов по дням; на итоги за период не влияет"})
@@ -1009,11 +1015,12 @@ def structure(nb: pd.DataFrame) -> dict | None:
 
 def build() -> dict:
     ctx = load()
+    NAV_RESTORED.clear()
     refresh_uk_reports(ctx.nb)
     rows = []
     series = {}
     for f in FUNDS:
-        s = ctx.nav[ctx.nav["fund_id"] == f.id].sort_values("date").reset_index(drop=True)
+        s = restore_nav(f, ctx.nav[ctx.nav["fund_id"] == f.id].sort_values("date").reset_index(drop=True))
         s = s[s["date"] >= clean.window_start()].reset_index(drop=True)
         divs = payouts(ctx, f, s)
         nb = ctx.nb[ctx.nb["fund_id"] == f.id].sort_values("report_date") if not ctx.nb.empty else pd.DataFrame()
@@ -1190,7 +1197,48 @@ NAV_GLITCH_DAYS = {
 
 
 def glitch_days(fund_id: str) -> list[str]:
-    return sorted(d for (fid, d) in NAV_GLITCH_DAYS if fid == fund_id)
+    """Known wrong one-day net assets that could not be restored (see restore_nav)."""
+    return sorted(d for (fid, d) in NAV_GLITCH_DAYS if fid == fund_id and (fid, d) not in NAV_RESTORED)
+
+
+# Days whose net assets restore_nav replaced: (fund, day) -> (published, restored), filled by build().
+NAV_RESTORED: dict[tuple[str, str], tuple[float, float]] = {}
+# Units the day before and the day after a wrong day may differ by this share and still count as the same.
+RESTORE_UNITS_TOL = 1e-5
+
+
+def restore_nav(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
+    """Net assets of a day where the manager published a wrong figure, worked out again: when the number of
+    units (net assets / price) is the same the day before and the day after - nothing was issued or redeemed -
+    the day's net assets are those units times the day's unit price (the price of such days lies on its
+    neighbours' path, only the net assets jump). Covers the days the units check finds (nav_suspect_days) and
+    the smaller ones found by hand (NAV_GLITCH_DAYS); a day whose neighbours disagree is left as it is."""
+    o = s[s["net_assets"].notna() & s["unit_price"].notna()]
+    days = set(nav_suspect_days(o)) | {d for (fid, d) in NAV_GLITCH_DAYS if fid == f.id}
+    imp = NAV_IMPRECISE.get(f.id, ("",))[0]
+    if not days:
+        return s
+    s = s.copy()
+    idx = list(o.index)
+    for d in sorted(days):
+        if d < imp:
+            continue
+        hit = [i for i in idx if s.at[i, "date"].isoformat() == d]
+        if not hit or idx.index(hit[0]) in (0, len(idx) - 1):
+            continue
+        i = hit[0]
+        prev, nxt = idx[idx.index(i) - 1], idx[idx.index(i) + 1]
+        u0 = s.at[prev, "net_assets"] / s.at[prev, "unit_price"]
+        u1 = s.at[nxt, "net_assets"] / s.at[nxt, "unit_price"]
+        if abs(u1 / u0 - 1) > RESTORE_UNITS_TOL:
+            continue
+        published = float(s.at[i, "net_assets"])
+        restored = float(u0 * s.at[i, "unit_price"])
+        if pd.notna(s.at[i, "net_assets_kzt"]):  # the manager's tenge figure, wrong by the same factor
+            s.at[i, "net_assets_kzt"] = s.at[i, "net_assets_kzt"] * restored / published
+        s.at[i, "net_assets"] = restored
+        NAV_RESTORED[(f.id, d)] = (published, restored)
+    return s
 
 
 # Funds whose daily net assets are known to be imprecise up to a date (checked against the manager's

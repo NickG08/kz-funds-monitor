@@ -140,7 +140,7 @@
   .tabpanel.active{ display:block; }
 
   .tablewrap{ overflow-x:auto; }
-  table.funds{ width:100%; border-collapse:collapse; font-size:12.5px; min-width:1180px; }
+  table.funds{ width:100%; border-collapse:collapse; font-size:12.5px; min-width:1040px; }
   table.funds thead th{ text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); font-weight:600; padding:9px 10px; border-bottom:1px solid var(--line-strong); white-space:nowrap; background:var(--surface); cursor:pointer; vertical-align:bottom; }
   table.funds thead th:hover{ color:var(--ink); }
   table.funds thead th.sorted{ color:var(--ink); }
@@ -159,7 +159,8 @@
   .ccy{ font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:600; color:var(--muted); }
   .pos{ color:var(--pos); } .neg{ color:var(--neg); } .dim{ color:var(--faint); }
   .ret{ cursor:help; }
-  .flags{ display:flex; gap:4px; flex-wrap:wrap; min-width:150px; }
+  .warnmark{ color:var(--warn); font-weight:600; cursor:help; }
+  .warnmark.crit{ color:var(--crit); }
   .fl-badge{ display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:600; padding:2px 6px; border-radius:3px; cursor:help; }
   .fl-badge .d{ width:6px; height:6px; border-radius:50%; }
   .fl-badge.warn{ background:var(--warn-bg); color:var(--warn); } .fl-badge.warn .d{ background:var(--warn); }
@@ -417,7 +418,7 @@ const KIND_SHORT = {interval:'И', open:'О', etf:'Б'};
 const PER = [['1m','1 мес'],['3m','3 мес'],['6m','6 мес'],['ytd','с нач. г.'],['1y','1 год'],['3y','3 года']];
 const PER_NAME = Object.fromEntries(PER);
 const SERIES_COLORS = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)'];
-const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['ошибка СЧА','warn']};
+const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], navfix:['СЧА исправлена','info'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['неточная СЧА','warn']};
 
 const state = {
   period:'1y', mode:'fund',
@@ -581,7 +582,7 @@ function chipGroup(label, key, values, name=v=>v, sw=null){
   return `<div class="fgroup"><span class="fl">${label}</span><div class="chiprow">${values.map(v => `<button class="chip ${state.f[key].has(v)?'on':''}" data-f="${key}" data-v="${esc(v)}">${sw ? `<span class="sw" style="background:${sw(v)}"></span>` : ''}${esc(name(v))}</button>`).join('')}</div></div>`;
 }
 // Notes that are information only (net assets from the National Bank, no payouts) are not issues.
-const INFO_FLAGS = ['nonav','nopay','norule','event','lev','fundnote','fixed','refpx'];
+const INFO_FLAGS = ['nonav','nopay','norule','event','lev','fundnote','fixed','refpx','navfix'];
 const issues = f => f.flags.filter(x => !INFO_FLAGS.includes(x.k));
 const hasIssues = f => issues(f).length > 0;
 // Manager buttons: how many funds of each pass the other filters (KPI currency, category, type, search);
@@ -673,7 +674,6 @@ const COLS = [
   {k:'flow1m', t:'1 мес', num:true, grp:'flow', v:f => f.flow['1m']?.v ?? null},
   {k:'flow1y', t:'1 год', num:true, grp:'flow', v:f => f.flow['1y']?.v ?? null},
   {k:'kase', t:'KASE к паю', num:true, v:f => f.kase_q?.prem ?? null},
-  {k:'flags', t:'Замечания', v:f => issues(f).length},
 ];
 function sorted(rows){
   const c = COLS.find(c => c.k===state.sortKey);
@@ -693,26 +693,30 @@ function kaseCell(f){
   if(q.prem===null || q.prem===undefined) return `<td class="num dim" title="${esc(f.kase)}: ${esc(q.status)}">${q.status==='нет сделок' ? 'нет сделок' : 'нет свежих'}</td>`;
   return `<td class="num ${cls(q.prem)}" title="${esc(f.kase)} · ${price(q.price)} ${q.ccy} · сделка ${dmy(q.deal)}">${pct(q.prem)}</td>`;
 }
-function flagBadges(f){
-  return `<div class="flags">${issues(f).map(x => { const [n, c] = FLAG_INFO[x.k]; return `<span class="fl-badge ${c}" title="${esc(x.t)}"><span class="d"></span>${n}</span>`; }).join('')}</div>`;
+// The table marks only what questions the figures themselves; everything else is in the card's notes.
+const SERIOUS = ['nb', 'stale', 'ukdiff'];
+function warnMark(f){
+  const xs = issues(f).filter(x => SERIOUS.includes(x.k));
+  if(!xs.length) return '';
+  const crit = xs.some(x => FLAG_INFO[x.k][1] === 'crit');
+  return ` <span class="warnmark ${crit ? 'crit' : ''}" title="${esc(xs.map(x => FLAG_INFO[x.k][0] + ': ' + x.t).join('\n'))}">⚠</span>`;
 }
 function renderTable(){
   const rows = sorted(visible());
   const th = c => `<th class="${c.num?'num':''} ${state.sortKey===c.k?'sorted':''}" data-k="${c.k}">${c.t}${state.sortKey===c.k ? (state.sortDir>0?' ↑':' ↓') : ''}</th>`;
   const modeNote = state.mode==='kzt' ? 'в тенге' : 'в валюте фонда';
   document.querySelector('#funds thead').innerHTML =
-    `<tr class="grp"><th colspan="5"></th><th colspan="6" class="span">Доходность ${modeNote}, % за период</th><th colspan="2" class="span">Поток, млн ₸</th><th colspan="2"></th></tr><tr>${COLS.map(th).join('')}</tr>`;
+    `<tr class="grp"><th colspan="5"></th><th colspan="6" class="span">Доходность ${modeNote}, % за период</th><th colspan="2" class="span">Поток, млн ₸</th><th colspan="1"></th></tr><tr>${COLS.map(th).join('')}</tr>`;
   const body = rows.map(f => {
     const row = `<tr class="row ${state.open===f.id?'open':''}" data-id="${f.id}">
-      <td class="fund"><div class="nm">${esc(f.name)}</div><div class="mg">${esc(f.manager)}</div></td>
+      <td class="fund"><div class="nm">${esc(f.name)}${warnMark(f)}</div><div class="mg">${esc(f.manager)}</div></td>
       <td><span class="cat"><span class="sw" style="background:${CAT_COLOR[f.cat]}"></span>${CAT[f.cat]}${f.cat_ok ? '' : '<span class="q" title="Черновая категория: сверить с инвестдекларацией">?</span>'}${f.cat_note ? '<span class="q" title="' + esc(f.cat_note) + '">i</span>' : ''}</span></td>
       <td><span class="ccy">${f.ccy}</span></td>
       <td class="num" title="на ${dmy(f.last)}">${price(state.mode==='kzt' ? f.price_kzt : f.price)}<div class="dim" style="font-size:10.5px">${dmy(f.last)}</div></td>
       <td class="num" title="${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'} на ${dmy(f.nav_date)}">${mln(f.nav_kzt)}${f.nav_src==='НБ' ? '<sup class="dim">НБ</sup>' : ''}</td>
       ${PER.map(([k]) => retCell(f,k)).join('')}
       ${flowCell(f.flow['1m'])}${flowCell(f.flow['1y'])}
-      ${kaseCell(f)}
-      <td>${flagBadges(f)}</td></tr>`;
+      ${kaseCell(f)}</tr>`;
     return state.open===f.id ? row + `<tr class="detail"><td colspan="${COLS.length}"><div class="card" id="card"></div></td></tr>` : row;
   }).join('');
   document.querySelector('#funds tbody').innerHTML = body || `<tr><td colspan="${COLS.length}" class="empty">Нет фондов под выбранные фильтры. Снимите часть фильтров или нажмите «Сбросить фильтры».</td></tr>`;
