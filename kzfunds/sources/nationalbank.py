@@ -17,7 +17,19 @@ import pandas as pd
 from kzfunds import http
 from kzfunds.funds import FUNDS
 
-URL = "https://nationalbank.kz/file/download/138201"
+# The section page redirects to the current year's page, which links that year's file. The file is
+# re-uploaded under a new number with each publication (138201 until 26.11.2026, then 139911), so the link
+# is read from the page on every run.
+PAGE = "https://nationalbank.kz/ru/news/investicionnaya-struktura-aktivov-fondov"
+FILE = "https://nationalbank.kz/file/download/{id}"
+
+
+def file_url(page: str) -> str:
+    """The file's link on the section page."""
+    m = re.search(r"/file/download/(\d+)", page)
+    if not m:
+        raise ValueError("no file link on the National Bank's page")
+    return FILE.format(id=m.group(1))
 
 
 def _norm(text: str) -> str:
@@ -112,4 +124,4 @@ def parse(content: bytes) -> pd.DataFrame:
 
 
 def fetch() -> pd.DataFrame:
-    return parse(http.get(URL).content)
+    return parse(http.get(file_url(http.get_text(PAGE))).content)

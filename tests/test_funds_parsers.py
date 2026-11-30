@@ -352,6 +352,17 @@ def test_announced_redemption_inside_a_window_is_extraordinary_and_not_counted_t
     assert got == {("2025-07-15", "window"): 50.0, ("2025-07-18", "extra"): 20.0}
 
 
+def test_national_bank_file_link_is_read_from_the_page_and_renamed_halyk_funds_match():
+    from kzfunds.sources.nationalbank import file_url, match_fund
+
+    page = '<a href="https://nationalbank.kz/file/download/139911">xlsx</a>'
+    assert file_url(page) == "https://nationalbank.kz/file/download/139911"
+    assert match_fund('ИПИФ "Облигации в $"') == "halyk_val"
+    assert match_fund('ИПИФ "Глобальные акции"') == "halyk_persp"
+    assert match_fund('ИПИФ "Bolashaq – Акции будущего"') == "halyk_global"
+    assert match_fund('ИПИФ "KZ - Облигации"') == "halyk_kzbonds"
+
+
 def test_an_announced_redemption_over_two_days_gives_two_rows(monkeypatch):
     from kzfunds import metrics
     from kzfunds.funds import BY_ID

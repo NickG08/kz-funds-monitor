@@ -43,16 +43,16 @@ BCC = "https://www.bcc-invest.kz/l/"
 FUNDS: list[Fund] = [
     # Halyk Finance - data-plot JSON, share and net assets in KZT and USD.
     Fund("halyk_val", "Облигации в $", "Halyk Finance", "interval", "USD", "halyk",
-         HALYK + "ipif-halyk-valyutnyy.html", "KZPF00000041", "HFINhv", ("Halyk-Валютный",),
+         HALYK + "ipif-halyk-valyutnyy.html", "KZPF00000041", "HFINhv", ("Halyk-Валютный", "Облигации в $"),
          "история пересчитана под номинал 1 USD (сен 2026)"),
     Fund("halyk_bal", "Баланс (50/50)", "Halyk Finance", "interval", "USD", "halyk",
          HALYK + "ipif-halyk-sbalansirovannyy.html", "KZPF00000520", "HFINhs",
          ("Баланс (50/50)", "Halyk – Сбалансированный", "Halyk - Сбалансированный")),
     Fund("halyk_persp", "Глобальные акции", "Halyk Finance", "interval", "USD", "halyk",
          HALYK + "halyk-perspektivnye-investitsii.html", "KZPF00000546", "HFINhp",
-         ("Halyk - Перспективные инвестиции",)),
+         ("Halyk - Перспективные инвестиции", "Глобальные акции")),
     Fund("halyk_global", "Bolashaq – Акции будущего", "Halyk Finance", "interval", "USD", "halyk",
-         HALYK + "halyk-global.html", "KZPF00000165", "HKGMhg", ("Halyk Global",)),
+         HALYK + "halyk-global.html", "KZPF00000165", "HKGMhg", ("Halyk Global", "Bolashaq")),
     Fund("halyk_kzbonds", "KZ – Облигации", "Halyk Finance", "interval", "KZT", "halyk",
          HALYK + "ipif-halyk-tenge.html", "KZPF00000801", "", ("KZ - Облигации", "Halyk Tenge")),
     # BCC Invest - __NUXT_DATA__; full history only for the two oldest funds.
