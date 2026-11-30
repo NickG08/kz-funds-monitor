@@ -230,21 +230,64 @@ def test_old_broken_rows_stay_off_the_site():
     assert len(got) == 1 and recent in got[0]["t"]
 
 
-def test_year_end_reference_prices_give_ytd_but_not_short_periods():
+def test_report_month_end_values_give_ytd_and_years_but_not_short_periods(monkeypatch):
     from types import SimpleNamespace
 
+    from kzfunds import metrics
     from kzfunds.funds import BY_ID
     from kzfunds.metrics import calendar_years, returns, with_ref_prices
 
+    monkeypatch.setattr(metrics.db, "read", lambda t: pd.DataFrame())
     ctx = SimpleNamespace(rates=pd.DataFrame())
     s = pd.DataFrame({"date": [date(2026, 11, 15), date(2026, 11, 19)], "unit_price": [1791.48, 1794.59],
                       "net_assets": [None, None], "net_assets_kzt": [None, None]})
-    s2 = with_ref_prices(BY_ID["bcc_elite"], s)
+    s2 = with_ref_prices(ctx, BY_ID["bcc_elite"], s)
+    p = dict(zip(s2["date"], s2["unit_price"]))
+    # the fund's own values (net assets / units), not the audited 1 142,96 and 1 566,05
+    assert round(p[date(2023, 12, 31)], 2) == 1151.26 and p[date(2024, 12, 31)] == 1344.03
+    assert round(p[date(2025, 12, 31)], 2) == 1560.05
     r = returns(ctx, BY_ID["bcc_elite"], s2)
-    assert round(r["ytd"]["c"], 4) == round(1794.59 / 1566.05 - 1, 4)
-    assert r["1y"] is None and r["3m"] is None  # no price near those start dates
+    assert round(r["ytd"]["c"], 4) == round(1794.59 / p[date(2025, 12, 31)] - 1, 4)
+    assert r["1y"] is None and r["3m"] is None  # month ends too far from those start dates
     cal = {c["year"]: round(c["c"], 4) for c in calendar_years(ctx, BY_ID["bcc_elite"], s2)}
-    assert cal[2024] == round(1344.03 / 1142.96 - 1, 4) and cal[2025] == round(1566.05 / 1344.03 - 1, 4)
+    assert cal[2025] == round(p[date(2025, 12, 31)] / 1344.03 - 1, 4)
+
+
+def test_currency_fund_values_are_converted_and_split_adjusted(monkeypatch):
+    from types import SimpleNamespace
+
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    monkeypatch.setattr(metrics, "report_prices", lambda fid: {"2026-04-01": 48975.6568, "2026-05-01": 478.2114})
+    rates = pd.DataFrame({"USD": [500.0, 450.0], "EUR": [550.0, 500.0]},
+                         index=pd.to_datetime(["2026-03-31", "2026-04-30"]))
+    ctx = SimpleNamespace(rates=rates)
+    s = pd.DataFrame({"date": [date(2026, 11, 15)], "unit_price": [1.03], "net_assets": [None], "net_assets_kzt": [None]})
+    p = dict(zip(*[metrics.with_ref_prices(ctx, BY_ID["bcc_wardat"], s)[c] for c in ("date", "unit_price")]))
+    assert abs(p[date(2026, 3, 31)] - 48975.6568 / 100 / 500) < 1e-9   # before the 100 $ -> 1 $ nominal change
+    assert abs(p[date(2026, 4, 30)] - 478.2114 / 450) < 1e-9
+
+
+def test_units_table_reads_both_layouts_and_rejects_a_copied_value():
+    from kzfunds.uk_reports import units_row
+
+    new = """    Наименование         Количество паев (акций),   Расчетная стоимость пая
+          1                         2                            3                              4                             5
+ИПИФ "BCC ELITE" (АО
+                               569 416,0000                   1,5601                         1,7594                         17,0799
+                          Количество пайщиков"""
+    r = units_row(new, 1_001_844_000.0)
+    assert r["units"] == 569416 and round(r["price_kzt"], 2) == 1759.42
+    old = """       Инвестициялық қордың      Айналыстағы пай (акция)
+               1                           2                              3                           4                           5
+    «BCC Elite¬ ИИПҚ                   350.7700                     1,121.8270                  1,135.3801                    14.6988
+                                  Заңды тұлғалардың пайшыларының саны"""
+    r = units_row(old, 398_256_000.0)
+    assert r["units"] == 350770 and round(r["printed_kzt"], 4) == 1135.3801
+    # BCC Elite on 01.08.2024: the printed value is July's; net assets / units says 1 263,86
+    copied = old.replace("1,135.3801", "1,243.1704")
+    assert units_row(copied, 443_324_000.0) is None
 
 
 def test_quarterly_series_gives_quarter_multiples_only():

@@ -655,25 +655,62 @@ BROKEN_RECENT_DAYS = 30
 OTHER_ASSETS_MAX = 5.0   # % of assets in "other assets / receivables"
 LEVERAGE_MAX = 1.2       # total assets / net assets
 
-# Exact unit prices from the manager's own reports, for funds whose site gives
-# only today's price: they make calendar years and "since 1 January" exact.
-# Used for returns only - the chart draws the daily series alone.
-REF_PRICES = {
-    "bcc_elite": {
-        "src": "аудированная финансовая отчётность АО «BCC Invest» за 2024 и 2025 годы (KASE), отчёт о чистых активах фонда",
-        "prices": {"2023-12-31": 1142.96, "2024-12-31": 1344.03, "2025-12-31": 1566.05},
-    },
+# Unit values at the month ends from the managers' monthly reports, for funds whose site gives only
+# today's price (BCC Invest): net assets / units in circulation, taken only where that equals the value
+# the report prints (see uk_reports.units_row). kzfunds/uk_units.csv holds the history checked by hand,
+# table uk_units the months the report loader adds. A report "на 01.MM" gives the value at the month's
+# last day. Used for returns only, as points between which there is no daily price - the period rules are
+# the same as for daily prices (a start no more than MAX_START_GAP days after a price); the chart draws
+# the daily series alone.
+# The audited financial statements of BCC Invest give other year-end values for BCC Elite (1 142,96 on
+# 31.12.2023 and 1 566,05 on 31.12.2025, the fund's own reports 1 151,25 and 1 560,10): the site, as for
+# every fund, uses the values the manager publishes; the audited ones are shown on the card.
+AUDIT_PRICES = {
+    "bcc_elite": ("аудированной финансовой отчётности АО «BCC Invest» за 2024 и 2025 годы",
+                  {"2023-12-31": (1142.96, 1151.25), "2025-12-31": (1566.05, 1560.10)}),
 }
+# A change of the unit's nominal: (date in force, new units per old unit). Values before the date are
+# divided by it, so that a return across the date compares like with like.
+UNIT_SPLITS = {"bcc_wardat": ("2026-04-06", 100)}  # nominal 100 $ -> 1 $ (BCC Invest notice of 06.03.2026)
 
 
-def with_ref_prices(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
-    ref = REF_PRICES.get(f.id)
-    if not ref:
+def report_prices(fund_id: str) -> dict[str, float]:
+    """Report date ("на 01.MM.YYYY") -> unit value in tenge, as the report gives it (before any split)."""
+    out = {}
+    path = Path(__file__).with_name("uk_units.csv")
+    if path.exists():
+        df = pd.read_csv(path)
+        df = df[df["fund_id"] == fund_id]
+        out.update(zip(df["report_date"], df["price_kzt"].astype(float)))
+    auto = db.read("uk_units")
+    if not auto.empty:
+        a = auto[auto["fund_id"] == fund_id]
+        for rd, v in zip(a["report_date"], a["price_kzt"]):
+            out.setdefault(rd, float(v))  # the checked history wins
+    return out
+
+
+def with_ref_prices(ctx: Context, f: Fund, s: pd.DataFrame) -> pd.DataFrame:
+    """The daily prices plus the month-end values from the manager's reports, in the fund's currency
+    (tenge value / the NBRK rate of that day, as the daily prices of currency funds are converted)."""
+    pts = report_prices(f.id)
+    if not pts:
         return s
+    split = UNIT_SPLITS.get(f.id)
     have = set(s["date"])
-    extra = pd.DataFrame([{"date": date.fromisoformat(d), "unit_price": p, "net_assets": None, "net_assets_kzt": None}
-                          for d, p in ref["prices"].items() if date.fromisoformat(d) not in have])
-    return pd.concat([extra, s], ignore_index=True).sort_values("date").reset_index(drop=True) if not extra.empty else s
+    extra = []
+    for rd, kzt in sorted(pts.items()):
+        d = date.fromisoformat(rd) - timedelta(days=1)
+        if d in have:
+            continue
+        if split and d < date.fromisoformat(split[0]):
+            kzt /= split[1]
+        rate = rate_on(ctx, f.currency, d)
+        if rate:
+            extra.append({"date": d, "unit_price": kzt / rate, "net_assets": None, "net_assets_kzt": None})
+    if not extra:
+        return s
+    return pd.concat([pd.DataFrame(extra), s], ignore_index=True).sort_values("date").reset_index(drop=True)
 
 
 # Flags that explain the data rather than question it.
@@ -877,11 +914,22 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
             out.append({"k": "otherinc" if issue else "event", "t": f"{date.fromisoformat(d):%d.%m.%Y}: {text}"})
     if f.id in FUND_NOTES:
         out.append({"k": "fundnote", "t": FUND_NOTES[f.id]})
-    if f.id in REF_PRICES:
-        ref = REF_PRICES[f.id]
-        pts = "; ".join(f"{date.fromisoformat(d):%d.%m.%Y} — {_ru(p, 2)}" for d, p in ref["prices"].items())
-        out.append({"k": "refpx", "t": f"цены пая на конец года из отчётности УК: {pts} ({ref['src']}); "
-                                       f"по ним считаются доходность по календарным годам и с начала года"})
+    pts = report_prices(f.id)
+    if pts:
+        first, last = min(pts), max(pts)
+        t = (f"цены пая на конец месяца из ежемесячных отчётов УК (СЧА ÷ паи в обращении, сверено с ценой пая в отчёте"
+             f"): {len(pts)} мес., с {date.fromisoformat(first) - timedelta(days=1):%d.%m.%Y} "
+             f"по {date.fromisoformat(last) - timedelta(days=1):%d.%m.%Y}; по ним считаются доходности, начало "
+             f"которых приходится на конец месяца (с начала года, календарные годы), пока ежедневной истории нет")
+        if f.id in UNIT_SPLITS:
+            d, k = UNIT_SPLITS[f.id]
+            t += f"; номинал пая изменён с {date.fromisoformat(d):%d.%m.%Y}: цены до этой даты разделены на {k}"
+        if f.id in AUDIT_PRICES:
+            src, vals = AUDIT_PRICES[f.id]
+            t += "; в " + src + " цена пая другая: " + ", ".join(
+                f"на {date.fromisoformat(d):%d.%m.%Y} — {_ru(a, 2)} (в отчётах фонда {_ru(b, 2)})"
+                for d, (a, b) in vals.items()) + " — на сайте, как у всех фондов, цены, опубликованные УК"
+        out.append({"k": "refpx", "t": t})
     if st and st.get("other", 0) > OTHER_ASSETS_MAX:
         out.append({"k": "other", "t": f"{_ru(st['other'], 1)}% активов — «прочие активы / дебиторская задолженность» "
                                        f"(Нацбанк, на {date.fromisoformat(st['date']):%d.%m.%Y}): не облигации, не акции "
@@ -982,7 +1030,7 @@ def build() -> dict:
         divs = payouts(ctx, f, s)
         nb = ctx.nb[ctx.nb["fund_id"] == f.id].sort_values("report_date") if not ctx.nb.empty else pd.DataFrame()
         st = structure(nb)
-        s_ret = with_ref_prices(f, s)  # daily prices plus the manager's year-end prices, for returns
+        s_ret = with_ref_prices(ctx, f, s)  # daily prices plus the manager's month-end values, for returns
         cov = ctx.cov.set_index("fund_id").loc[f.id]
         last = s.iloc[-1] if not s.empty else None
         own = nav_kzt_series(ctx, f, s)

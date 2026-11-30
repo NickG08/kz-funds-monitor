@@ -15,7 +15,9 @@ gaps. This module:
      (Centras) or in both columns (UD Capital, thousands of tenge) - in the text, or in at least two OCR
      renderings that agree; a UD Capital or BCC figure (the regulator's form, with the month's opening
      column) is also taken from the next report's opening column when its own report does not read;
-  4. stores the result in the table uk_reports, next to uk_reports.csv (the history checked by hand).
+  4. stores the result in the table uk_reports, next to uk_reports.csv (the history checked by hand);
+  5. for BCC, also the units in circulation and the unit's value at the month end (table uk_units, next to
+     uk_units.csv): BCC's site gives only today's price, and the reports give the history.
 
 The date of a report is the date printed in it ("на 01.05.2025"), not the one in the file name.
 """
@@ -242,6 +244,64 @@ def _parse(kind: str, text: str) -> dict:
     return res
 
 
+def _readings(tok: str) -> list[tuple[float, int]]:
+    """A number as printed, with the digits after its decimal mark: '569 416,0000', '255,158,253.0000',
+    '1 263,86'. A lone group of three after a comma or point ('350,769') can be either a thousands group or
+    decimals - both readings are returned and the check against net assets decides."""
+    t = tok.replace(" ", "").replace(" ", "")
+    m = re.fullmatch(r"(\d[\d,.]*?)(?:[.,](\d+))?", t)
+    if not m or not re.fullmatch(r"\d{1,3}(?:[,.]\d{3})*|\d+", m.group(1)):
+        return []
+    whole, dec = re.sub(r"[,.]", "", m.group(1)), m.group(2)
+    if dec is None:
+        return [(float(whole), 0)]
+    out = [(float(f"{whole}.{dec}"), len(dec))]
+    if len(dec) == 3:
+        out.append((float(whole + dec), 0))
+    return out
+
+
+def units_row(text: str, nav_kzt: float) -> dict | None:
+    """Units in circulation and the unit's value at the month end from the regulator's form's table
+    «Количество паев ... Расчетная стоимость пая» (Kazakh «Айналыстағы пай ... Пайдың есептік құны»).
+    The value is taken as net assets / units, and only when it equals the value the report prints, to
+    the printed digits: the printed column can be in tenge or thousands of tenge, the units in units or
+    thousands, and a report can carry a value copied from the month before (BCC Elite on 01.08.2024) -
+    such a row does not check and is not taken. Columns: units, value at the start (of the month or of
+    the year - it differs between report versions, so not used), value at the end, yield. When the digits
+    can be read more than one way, the reading that checks to the finest tolerance is taken."""
+    lines = text.replace(" ", " ").splitlines()
+    head = next((i for i, ln in enumerate(lines) if re.search(r"Количество\s+паев|Айналыстағы\s+пай", ln)), None)
+    if head is None:
+        return None
+    for ln in lines[head:head + 30]:
+        if re.search(r"пайщик|пайшы", ln, re.I):
+            break
+        toks = [x for x in re.split(r"\s{2,}", ln.strip()) if re.fullmatch(r"\d[\d ,.]*", x)]
+        if len(toks) < 3 or re.fullmatch(r"(\d\s+)*\d", " ".join(toks)):  # the column numbers row 1 2 3 4 5
+            continue
+        hits = []
+        for (u, _) in _readings(toks[0]):
+            # Units are printed as units ('569 416,0000') or, in the 2023-24 reports, as thousands
+            # ('350.7700' = 350 770): net assets = units x value cannot tell the two apart, so a figure under
+            # a thousand is read as thousands (none of these funds has had fewer than a thousand units).
+            units = u if u >= 1000 else u * 1000
+            for (p, nd) in _readings(toks[2]):
+                for ps in (1, 1000):  # the value in tenge or in thousands of tenge
+                    printed = p * ps
+                    if printed > 0:
+                        value = nav_kzt / units
+                        # half a unit of the last printed digit, the net assets' rounding to a thousand, and
+                        # 0.001% for the manager working the value out from unrounded figures (Elite 01.12.2023:
+                        # 1 135,3801 printed, 398 256 thousand / 350 770 units = 1 135,3765)
+                        tol = 0.5 * 10 ** -nd * ps + 500 / units + 1e-5 * printed
+                        if abs(value - printed) <= tol:
+                            hits.append((tol, {"units": units, "price_kzt": value, "printed_kzt": printed}))
+        # a number's digits can read more than one way ('350,769'): the reading that checks most tightly wins
+        return min(hits, key=lambda h: h[0])[1] if hits else None
+    return None
+
+
 def read(kind: str, pdf: str) -> dict:
     """The report's figures. {'checked': True, 'method': ...} when the report checks itself."""
     text = pdf_text(pdf)
@@ -348,7 +408,7 @@ def discover(fund_id: str) -> list[Report]:
 def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
     """New monthly reports of the funds, checked; appended to the table uk_reports. Returns what was added."""
     fetched_at = fetched_at or db.now()
-    rows, failed = [], []
+    rows, failed, units = [], [], []
     skip = recently_failed()
     ctx = None  # metrics context for the units check, loaded when first needed
     for fid in fund_ids or FUNDS:
@@ -412,6 +472,14 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
                 failed.append({"fund_id": fid, "report_date": d, "source": r.url, "method": res.get("method"),
                                "fetched_at": fetched_at})
                 continue
+            if kind == "bcc" and res.get("text"):
+                ur = units_row(res["text"], res["nav_end"])
+                if ur:
+                    units.append({"fund_id": fid, "report_date": d, "units": ur["units"],
+                                  "price_kzt": round(ur["price_kzt"], 6), "printed_kzt": ur["printed_kzt"],
+                                  "source": r.url, "fetched_at": fetched_at})
+                else:
+                    logger.warning("%s %s: the units table did not check - no unit value stored", fid, d)
             rows.append({"fund_id": fid, "report_date": d, "net_assets_kzt": res["nav_end"],
                          "assets_kzt": res.get("assets_end"), "liabilities_kzt": res.get("liab_end"),
                          "source": r.url, "linked": not r.guessed,
@@ -422,4 +490,6 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
         db.append("uk_reports", out)
     if failed:
         db.append("uk_reports_failed", pd.DataFrame(failed))
+    if units:  # BCC: the unit's value at the month end (net assets / units), see units_row
+        db.append("uk_units", pd.DataFrame(units))
     return out
