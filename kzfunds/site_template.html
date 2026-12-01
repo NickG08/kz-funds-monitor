@@ -418,7 +418,7 @@ const KIND_SHORT = {interval:'И', open:'О', etf:'Б'};
 const PER = [['1m','1 мес'],['3m','3 мес'],['6m','6 мес'],['ytd','с нач. г.'],['1y','1 год'],['3y','3 года']];
 const PER_NAME = Object.fromEntries(PER);
 const SERIES_COLORS = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)'];
-const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], navfix:['СЧА исправлена','info'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['неточная СЧА','warn']};
+const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], navfix:['СЧА исправлена','info'], coarse:['УК округляет цену','warn'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['неточная СЧА','warn']};
 
 const state = {
   period:'1y', mode:'fund',
@@ -769,7 +769,7 @@ function renderCard(f){
   // 'kzt' mode = the second currency (tenge for currency funds, dollars for tenge funds); reset when it changes
   const c = state.card, alt = ALT_CCY(f), rc = RATE_CCY(f); if(c.altFor !== alt){ c.mode = 'fund'; c.altFor = alt; }
   const fxFund = true, inC = c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy], sign = CCY_SIGN[f.ccy] || f.ccy;
-  const s = D.series[f.id], hasSeries = !!s && s.p.length >= 30, hasNav = !!(s && s.n);
+  const s = D.series[f.id], monthly = !!s && s.p.length < 30 && (s.m||[]).length >= 2, hasSeries = !!s && (s.p.length >= 30 || monthly), hasNav = !!(s && s.n);
   if(c.tab==='nav' && !hasNav && !f.nav_months.length) c.tab = 'px';
 
   // header
@@ -809,7 +809,8 @@ function renderCard(f){
     [KIND[f.kind], 'Тип фонда', kindSub],
     [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}` : (f.pay_pol === 'none' ? 'не предусмотрены правилами фонда' : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
     [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
-    [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
+    monthly ? [dmy(s.m[0][0]), 'История цены с', `цена на конец месяца из отчётов УК; ежедневная — с ${dmy(f.first)}`]
+      : [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
   ];
   const passport = `<h3>Паспорт</h3><div class="fc-tiles">${tiles.map(([v,k,sb]) => `<div class="fc-tile"><div class="v">${esc(v)}</div><div class="k">${k}</div><div class="s">${esc(sb)}</div></div>`).join('')}</div>
     <div class="fc-ids">${[f.isin ? 'ISIN ' + esc(f.isin) : '', f.kase ? 'KASE ' + esc(f.kase) : '', f.source ? `<a href="${esc(f.source)}" target="_blank" rel="noopener">страница фонда на сайте УК</a>` : ''].filter(Boolean).join(' · ')}</div>`;
@@ -844,13 +845,13 @@ function renderCard(f){
     <section class="fc-sec"><h3>График ${seg('ctab', [['px','Стоимость пая'],['nav','СЧА', !hasNav && !f.nav_months.length]], c.tab)}
       ${f.ccy !== 'KZT' || c.tab === 'px' ? `<span class="aside">валюта ${seg('cmode', [['fund', CCY_IN[f.ccy]],['kzt', CCY_IN[alt]]], c.mode)}</span>` : ''}</h3>
       <div class="fc-ctl">${perBtns}<span class="fc-badge num" id="fc-badge"></span><span class="grow"></span>
-        ${fxFund && c.tab==='px' ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>` : ''}</div>
+        ${fxFund && c.tab==='px' && !monthly ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>` : ''}</div>
       <div id="fc-chart">${hasSeries || c.tab==='nav' ? '' : '<div class="empty">УК публикует только текущую цену пая. График появится, когда накопится история.</div>'}</div>
       <div class="fc-legend" id="fc-legend"></div><ol class="fc-events" id="fc-events" hidden></ol></section>
     <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><p class="fc-foot">${retFoot}</p></section>
     <section class="fc-sec fc-two"><div>${c.tab==='nav' ? `<h3>Из чего сложилось изменение СЧА <span class="aside" id="fc-navper"></span></h3><div id="fc-bridge"></div>` : passport}</div><div>${comp}</div></section>
     ${payHtml}${redHtml}${notesHtml}</div>`;
-  if(c.tab==='nav') drawNavTab(f); else if(hasSeries) drawPriceTab(f); else { const bd = document.getElementById('fc-badge'); bd.textContent = ''; bd.className = 'fc-badge'; }
+  if(c.tab==='nav') drawNavTab(f); else if(monthly) drawMonthlyPriceTab(f); else if(hasSeries) drawPriceTab(f); else { const bd = document.getElementById('fc-badge'); bd.textContent = ''; bd.className = 'fc-badge'; }
 }
 
 function drawPriceTab(f){
@@ -905,6 +906,49 @@ function drawPriceTab(f){
     else h += row(`фонд ${CCY_IN[f.ccy]}`, pctS(g(p)), cls(g(p)));
     const pv = (f.events||[]).filter(e => (e.k==='pay' || e.k==='redeem') && !e.m && e.d > pts[Math.max(0,i-1)].d && e.d <= p.d);
     return {html: h + pv.map(e => `<div class="e">${esc(e.t)}</div>`).join(''), y: Y(g(p)), x: X(i)}; });
+}
+
+// Funds whose manager publishes only today's price: month-end values from the manager's reports (dots on a dashed
+// line) and then the daily prices the monitor has saved (a solid line). Only real points: nothing is drawn or shown
+// between two month ends. The badge is the returns table's figure for the period, so the two never disagree.
+function drawMonthlyPriceTab(f){
+  const c = state.card, box = document.getElementById('fc-chart'), s = D.series[f.id], rc = RATE_CCY(f), alt = ALT_CCY(f);
+  const all = [...s.m.map(([d,p]) => ({d, px:p, m:true})), ...(s.dp||[]).map(([d,p]) => ({d, px:p, m:false}))]
+    .sort((a,b) => a.d < b.d ? -1 : 1).map(p => ({...p, t:t0(p.d)}));
+  const from = periodStart(all.at(-1).t, c.period), before = all.filter(p => p.t < from).at(-1);
+  const pts = all.filter(p => p.t >= from); if(before && from - before.t <= 7*DAY) pts.unshift(before);
+  const badge = document.getElementById('fc-badge'), legend = document.getElementById('fc-legend');
+  const r = f.ret[c.period], bv = r ? (c.mode==='kzt' ? (f.ccy==='KZT' ? r.cu : r.ck) : r.c) : null;
+  badge.className = 'fc-badge num ' + cls(bv); badge.textContent = bv==null ? '' : pctS(bv) + ' за период';
+  if(pts.length < 2){ box.innerHTML = '<div class="empty">За этот период у нас меньше двух цен — выберите период длиннее.</div>'; legend.innerHTML = ''; return; }
+  const conv = p => c.mode !== 'kzt' ? p.px : f.ccy === 'KZT' ? p.px / rateAtT(rc, p.t) : p.px * rateAtT(rc, p.t);
+  const p0 = conv(pts[0]); pts.forEach(p => { p.v = conv(p); p.g = p.v / p0 - 1; });
+  const n = pts.length, W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = W < 600 ? 66 : 118, PT = 16, PB = 26;
+  let lo = Math.min(0, ...pts.map(p => p.g)), hi = Math.max(0, ...pts.map(p => p.g)); const pad = (hi-lo)*0.08 || 0.01; lo -= pad; hi += pad;
+  const T0 = pts[0].t, T1 = pts[n-1].t, X = t => PL + (W-PL-PR)*(t - T0)/Math.max(DAY, T1 - T0), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
+  let svg = `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Цена пая на конец месяца по отчётам УК и ежедневная цена">`;
+  for(const t of niceTicks(lo, hi, 5)) svg += `<line class="grid" x1="${PL}" x2="${W-PR}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${PL-8}" y="${Y(t)+4}" text-anchor="end">${nf(hi-lo < 0.04 ? 1 : 0).format(t*100)}%</text>`;
+  svg += `<line x1="${PL}" x2="${W-PR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line-strong)"/>`;
+  const ms = pts.filter(p => p.m), step = Math.max(1, Math.ceil(ms.length / (W < 600 ? 5 : 9)));
+  ms.forEach((p,i) => { if(i % step === 0) svg += `<text x="${X(p.t)}" y="${H-6}" text-anchor="middle">${p.d.slice(5,7)}.${p.d.slice(2,4)}</text>`; });
+  for(let i = 1; i < n; i++){ const a = pts[i-1], b = pts[i];
+    svg += `<line x1="${X(a.t)}" y1="${Y(a.g)}" x2="${X(b.t)}" y2="${Y(b.g)}" stroke="var(--accent)" stroke-width="2" ${a.m || b.m ? 'stroke-dasharray="4 3"' : ''}/>`; }
+  for(const p of pts) svg += `<circle cx="${X(p.t)}" cy="${Y(p.g)}" r="${p.m ? 3.5 : 2.5}" fill="${p.m ? 'var(--surface)' : 'var(--accent)'}" stroke="var(--accent)" stroke-width="1.75"/>`;
+  svg += `<text class="lbl" x="${W-PR+6}" y="${Y(pts[n-1].g)+4}" style="fill:var(--accent)"><tspan>${pctS(pts[n-1].g,1)}</tspan>${W < 600 ? '' : `<tspan dx="5" style="font-weight:400">фонд ${c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy]}</tspan>`}</text>`;
+  svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
+  box.innerHTML = svg;
+  const firstDay = (s.dp||[])[0]?.[0], sw = dash => `<svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--accent)" stroke-width="2" ${dash ? 'stroke-dasharray="4 3"' : ''}/></svg>`;
+  legend.innerHTML = `<span>${sw(true)}цена на конец месяца, отчёты УК (СЧА ÷ паи)</span>`
+    + (firstDay ? `<span>${sw(false)}ежедневная цена с сайта УК, с ${dmy(firstDay)}</span>` : '')
+    + `<span>рост с ${dmy(pts[0].d)}${pts[0].t > from + 4*DAY ? ' (цен раньше нет)' : ''}</span>`
+    + (bv==null ? `<span>доходность за период не считаем: у начала периода нет цены (правило таблицы)</span>` : '');
+  const sign = c.mode==='kzt' ? CCY_SIGN[alt] : CCY_SIGN[f.ccy];
+  hover(box.querySelector('svg'), W, PL, PR, n, i => { const p = pts[i];
+    const row = (k, v, cc='') => `<div class="r"><span>${k}</span><b class="${cc}">${v}</b></div>`;
+    return {html: `<div class="td">${dmy(p.d)}</div>` + row('цена пая', `${price(p.v)} ${sign}`)
+      + row('источник', p.m ? 'отчёт УК, конец месяца' : 'сайт УК')
+      + `<div class="h">изменение с ${dmy(pts[0].d)}</div>` + row(`фонд ${c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy]}`, pctS(p.g), cls(p.g)), y: Y(p.g), x: X(p.t)}; },
+    pts.map(p => X(p.t)));
 }
 
 function monthLabels(pts, X, H, W, key){

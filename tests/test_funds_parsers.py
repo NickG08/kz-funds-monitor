@@ -318,6 +318,16 @@ def test_udc_payout_list():
     assert list(df["per_unit"]) == [270.0, 212.0]
 
 
+def test_coarse_two_decimal_price_is_flagged_only_near_one():
+    from kzfunds.metrics import coarse_price_step
+
+    near_one = pd.DataFrame({"unit_price": [1.03, 1.03, 1.04]})
+    assert round(coarse_price_step(near_one), 4) == round(0.01 / 1.04, 4)
+    assert coarse_price_step(pd.DataFrame({"unit_price": [1791.48, 1794.59]})) is None   # 0.01 of 1 791 is fine
+    assert coarse_price_step(pd.DataFrame({"unit_price": [8.75, 8.72]})) is None          # 0.11%: under the bar
+    assert coarse_price_step(pd.DataFrame({"unit_price": [1.14484, 1.14512]})) is None  # five decimals
+
+
 def test_alatau_notice_fund_and_day_come_from_the_text_not_the_title():
     from kzfunds.sources.alatau_news import listed, parse_notice
 

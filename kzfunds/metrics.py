@@ -879,6 +879,30 @@ def payouts(ctx: Context, f: Fund, s: pd.DataFrame) -> list[dict]:
 RETURN_NOTES: dict[str, str] = {}
 
 
+# A daily price published to two decimals is a coarse step on a fund priced near 1 (1,03 $): flagged when
+# the step is at least this share of the price. 0.5%: about a month's return of a bond or money-market
+# fund; BCC «Разумный баланс» (8,72 ₸, 0.11% against a typical monthly move of 1.5%) stays below it.
+COARSE_STEP = 0.005
+
+
+def coarse_price_step(s: pd.DataFrame | None) -> float | None:
+    """0.01 / price when the fund's recent daily prices all carry at most two decimals and that step is
+    COARSE_STEP of the price or more; else None."""
+    if s is None or s.empty:
+        return None
+    p = s["unit_price"].dropna().tail(10).astype(float)
+    if p.empty or not all(abs(v * 100 - round(v * 100)) < 1e-6 for v in p):
+        return None
+    step = 0.01 / float(p.iloc[-1])
+    return step if step >= COARSE_STEP else None
+
+
+def last_report_price(s: pd.DataFrame, s_ret: pd.DataFrame) -> tuple[date, float] | None:
+    """The latest month-end value from the manager's reports (a point of s_ret that is not a daily price)."""
+    extra = s_ret[~s_ret["date"].isin(set(s["date"]))]
+    return (extra["date"].iloc[-1], float(extra["unit_price"].iloc[-1])) if not extra.empty else None
+
+
 def round_prices(s: pd.DataFrame) -> list[date]:
     """Days the unit price is a whole number while both neighbours carry four or
     more decimals - by chance that happens once in thousands of days, so it
@@ -895,7 +919,8 @@ def _ru(v: float, digits: int) -> str:
 
 
 def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs: list[dict] = (),
-          s: pd.DataFrame | None = None, st: dict | None = None) -> list[dict]:
+          s: pd.DataFrame | None = None, st: dict | None = None,
+          precise: tuple[date, float] | None = None) -> list[dict]:
     out = [{"k": "ukdiff", "t": t} for t in UK_ISSUES.get(f.id, [])]
     for (fid, d), (_, text, issue) in sorted(FUND_EVENTS.items()):
         if fid == f.id:
@@ -927,6 +952,16 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
                                      f"(обязательства {_ru(st['liab'] / 1e6, 0)} млн ₸, Нацбанк на "
                                      f"{date.fromisoformat(st['date']):%d.%m.%Y}); колебания облигаций в портфеле "
                                      f"сильнее отражаются на цене пая"})
+    step = coarse_price_step(s)
+    if step:
+        sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
+        pct = _ru(100 * step, 1).removesuffix(",0")
+        t = (f"УК публикует цену пая с двумя знаками ({_ru(float(s['unit_price'].iloc[-1]), 2)} {sym}), это округление "
+             f"до {pct}%. Доходность за короткие периоды приблизительная")
+        if precise:
+            t += (f"; точная цена есть только в месячных отчётах УК (на {precise[0]:%d.%m.%Y} — "
+                  f"{_ru(precise[1], 4)} {sym})")
+        out.append({"k": "coarse", "t": t})
     if pd.notna(cov_row["stale_days"]) and cov_row["stale_days"] > config.STALE_DAYS:
         out.append({"k": "stale", "t": f"данные устарели: последняя цена {cov_row['last']:%d.%m.%Y}"})
     paid = {d["ex"] for d in divs}
@@ -1117,7 +1152,7 @@ def build() -> dict:
                 "events": events(f, divs),
                 "flow": flows(ctx, f, s, nb),
                 "kase_q": kase_quote(ctx, f, last),
-                "flags": flags(cov, f, not own.empty, len(s), divs, s, st),
+                "flags": flags(cov, f, not own.empty, len(s), divs, s, st, last_report_price(s, s_ret)),
                 "nav_months": nav_months, "nav_months_src": nav_months_src,
             }
         )
@@ -1163,6 +1198,12 @@ def build() -> dict:
                         nd[pd.Timestamp(d)] = None
                 series[f.id]["n"] = [None if pd.isna(v) else float(f"{v:.7g}") for v in nd.values]
                 series[f.id]["nbad"] = nav_suspect_days(s)
+        # Month-end values from the manager's reports (funds whose site gives only today's price): the card draws
+        # them as points joined by a dashed line, then the daily prices actually saved - nothing in between.
+        extra = s_ret[~s_ret["date"].isin(set(s["date"]))]
+        if len(extra) >= 2 and f.id in series:
+            series[f.id]["m"] = [[d.isoformat(), float(f"{p:.7g}")] for d, p in zip(extra["date"], extra["unit_price"])]
+            series[f.id]["dp"] = [[d.isoformat(), float(p)] for d, p in zip(s["date"], s["unit_price"])]
 
     start = clean.window_start()
     rates = ctx.rates.loc[pd.Timestamp(start):].asfreq("D").ffill()
