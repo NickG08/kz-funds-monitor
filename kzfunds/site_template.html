@@ -311,6 +311,8 @@
   table.fc-ret tr.fx td{ color:var(--muted); }
   table.fc-ret tr:last-child td{ border-bottom:0; }
   .fc-foot{ font-size:12px; color:var(--faint); margin:10px 0 0; max-width:95ch; }
+  .fc-notes{ margin:0; padding-left:16px; display:grid; gap:4px; }
+  .fc-notes b{ color:var(--muted); font-weight:600; }
   .fc-two{ display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:24px; }
   @media (max-width:860px){ .fc-two{ grid-template-columns:1fr; } }
   .fc-tiles{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
@@ -823,18 +825,30 @@ function renderCard(f){
     const r = f.ret[k]; if(!r) return null; if(which==='fx') return fxCh(r.from, f.last); return which==='k' ? r[kk] : r.c; };
   const rows = [[c.mode==='fund'?'fund':'', `Фонд, ${CCY_IN[f.ccy]}`, 'f'], [c.mode==='kzt'?'fund':'', `Фонд, ${CCY_IN[alt]}`, 'k'], ['fx', `Курс ${rc}/KZT`, 'fx'], ['fx', 'Инфляция в ₸', 'i']];
   const inflOf = k => { if(k[0]==='Y'){ const y = +k.slice(1); return inflPeriod(`${y-1}-12-31`, `${y}-12-31`); } const r = f.ret[k]; return r ? inflPeriod(r.from, f.last) : null; };
+  // The second currency from the fund's own: percentages multiply, they do not add.
+  const fmtP = v => pctS(v, 2), sgnP = v => (v < 0 ? '− ' : '+ ') + nf(2).format(Math.abs(v*100)) + '%';
+  const altCalc = k => { const rF = val(k, 'f'), fx = val(k, 'fx'), rK = val(k, 'k'); if(rF==null || fx==null || rK==null) return null;
+    const calc = f.ccy==='KZT' ? (1 + rF)/(1 + fx) - 1 : (1 + rF)*(1 + fx) - 1;
+    const expr = f.ccy==='KZT' ? `(1 ${sgnP(rF)}) ÷ (1 ${sgnP(fx)}) − 1` : `(1 ${sgnP(rF)}) × (1 ${sgnP(fx)}) − 1`;
+    return {rF, fx, rK, calc, expr, simple: f.ccy==='KZT' ? rF - fx : rF + fx}; };
+  const altTip = k => { const x = altCalc(k); if(!x) return '';
+    return `${x.expr} = ${fmtP(x.calc)}` + (Math.abs(x.calc - x.rK) >= 0.0005 ? ` · в таблице ${fmtP(x.rK)}: выплаты пересчитаны по курсу своих дат` : ''); };
   const gapAt = PER.length;
   const retHtml = `<table class="fc-ret"><thead><tr><th></th>${COLS.map(([k,n],i) => `<th class="${i===gapAt?'gap':''}">${n}</th>`).join('')}</tr></thead><tbody>`
     + rows.map(([rc, label, w]) => `<tr class="${rc}"><td>${label}</td>${COLS.map(([k],i) => {
         if(w==='i'){ const x = inflOf(k); return `<td class="num ${i===gapAt?'gap':''}" ${x ? `title="рост цен с ${dmy(x.a)} по ${dmy(x.b)} · ${x.how}"` : ''}>${x ? pctS(x.v, 1) : '—'}</td>`; }
-        const v = val(k, w); return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}">${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
+        const v = val(k, w), tip = w==='k' ? altTip(k) : ''; return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}" ${tip ? `title="${esc(tip)}"` : ''}>${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
   const a3 = f.ret['3y']?.a;
-  const retFoot = 'Доходность за период: (цена в конце + выплаты за период) ÷ цена в начале − 1, как у Банка России.'
-    + (a3!=null ? ` За 3 года это ${pctS(a3)} в среднем за год.` : '')
-    + (f.ccy !== 'KZT' ? ` В тенге цена и каждая выплата пересчитаны по курсу НБРК своей даты. Разница между строками «${CCY_IN[f.ccy]}» и «в ₸» объясняется курсом: минус у курса значит, что тенге укрепился.`
-       : ` В долларах цена и каждая выплата пересчитаны по курсу НБРК своей даты. Строка «в $» показывает, обогнал ли фонд изменение курса: плюс у курса значит, что тенге ослаб и доллар подорожал.`)
-    + (cal.length ? ' Годы — полные календарные.' : '')
-    + (CPI.length ? ` Инфляция — рост потребительских цен в Казахстане (Бюро национальной статистики) целыми месяцами: с конца месяца, ближайшего к началу периода, по последний опубликованный месяц (${dmy(isoT(CPI[CPI.length-1][0]))}); наведите на ячейку, чтобы увидеть даты. За месяц, с начала года, за 12 месяцев и за календарный год — цифры Бюро как есть; за 3 года — три годовых цифры Бюро, перемноженные; за 3 и 6 месяцев — расчёт по уровню цен. Бюро публикует цифры с одним знаком после запятой, поэтому расчётные периоды точны примерно до 0,1–0,2 п.п. На графике рост цен внутри месяца показан равномерным. Сравнивать инфляцию стоит с доходностью в тенге.` : '');
+  const exK = ['1y','ytd','6m','3m','1m'].find(k => altCalc(k)), ex = exK ? altCalc(exK) : null, exName = {'1y':'за год','ytd':'с начала года','6m':'за 6 месяцев','3m':'за 3 месяца','1m':'за месяц'}[exK];
+  const footNotes = [
+    `<b>Доходность</b> — (цена в конце + выплаты за период) ÷ цена в начале − 1, как у Банка России.` + (a3!=null ? ` За 3 года это ${pctS(a3)} в среднем за год.` : '') + (cal.length ? ' Годы — полные календарные.' : ''),
+    `<b>${f.ccy==='KZT' ? 'В долларах' : 'В тенге'}</b> — цена и каждая выплата пересчитаны по курсу НБРК своей даты. Проценты не складываются, а перемножаются: `
+      + (f.ccy==='KZT' ? 'доходность в $ = (1 + доходность в ₸) ÷ (1 + изменение курса) − 1' : `доходность в ₸ = (1 + доходность ${CCY_IN[f.ccy]}) × (1 + изменение курса) − 1`)
+      + (ex ? `. Например, ${exName}: ${ex.expr} = ${pctS(ex.calc, 1)} (простое ${f.ccy==='KZT' ? 'вычитание' : 'сложение'} дало бы ${pctS(ex.simple, 1)})` : '')
+      + `. Плюс у курса — тенге ослаб. Расчёт за другие периоды — при наведении на ячейку строки «Фонд, ${CCY_IN[alt]}».`,
+  ];
+  if(CPI.length) footNotes.push(`<b>Инфляция</b> — рост потребительских цен в Казахстане по данным Бюро национальной статистики, по ${dmy(isoT(CPI[CPI.length-1][0]))}. За месяц, с начала года, за 12 месяцев и календарные годы — цифры Бюро как есть, за 3 года — три годовых цифры Бюро, за 3 и 6 месяцев — расчёт (точность около 0,1–0,2 п.п.). Сравнивайте её с доходностью в тенге. Даты — при наведении на ячейку; на графике рост цен внутри месяца показан равномерным.`);
+  const retFoot = `<ul class="fc-notes">${footNotes.map(t => `<li>${t}</li>`).join('')}</ul>`;
 
   // passport (unit-price tab)
   const yr = (f.divs||[]).filter(x => Date.parse(x.ex) > Date.parse(f.last) - 365*DAY).reduce((a,x) => a + x.share, 0);
@@ -885,7 +899,7 @@ function renderCard(f){
         ${fxFund && c.tab==='px' && !monthly ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>${CPI.length ? `<button class="fc-chk" data-act="infl" aria-pressed="${c.infl}">инфляция</button>` : ''}` : ''}</div>
       <div id="fc-chart">${hasSeries || c.tab==='nav' ? '' : '<div class="empty">УК публикует только текущую цену пая. График появится, когда накопится история.</div>'}</div>
       <div class="fc-legend" id="fc-legend"></div><ol class="fc-events" id="fc-events" hidden></ol></section>
-    <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><p class="fc-foot">${retFoot}</p></section>
+    <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><div class="fc-foot">${retFoot}</div></section>
     <section class="fc-sec fc-two"><div>${c.tab==='nav' ? `<h3>Из чего сложилось изменение СЧА <span class="aside" id="fc-navper"></span></h3><div id="fc-bridge"></div>` : passport}</div><div>${comp}</div></section>
     ${payHtml}${redHtml}${notesHtml}</div>`;
   if(c.tab==='nav') drawNavTab(f); else if(monthly) drawMonthlyPriceTab(f); else if(hasSeries) drawPriceTab(f); else { const bd = document.getElementById('fc-badge'); bd.textContent = ''; bd.className = 'fc-badge'; }
