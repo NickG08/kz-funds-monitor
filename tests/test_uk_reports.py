@@ -104,3 +104,25 @@ def test_units_confirm_takes_a_misread_report_only_when_units_and_depository_agr
     assert u.units_confirm("centras_kazn", "2025-03-01", 1160.0, ctx) is None   # 105.5 units: misread
     monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2025-02", "2025-03"}, "2025-06")})
     assert u.units_confirm("centras_kazn", "2025-03-01", 1100.0, ctx) is None   # operations both sides
+
+
+def test_freedom_reports_from_the_page_data_date_and_fund_from_the_text():
+    objs = [
+        {"title": 'Отчет ИПИФ "FixedIncome USD" за Январь 2026 года',
+         "file": '/documents/Отчет ИПИФ "FixedIncome USD" за Январь 2026 года-00a8.pdf'},
+        {"title": 'Отчет ИПИФ "GoodWill KZT" за Январь 2026 года', "file": "/documents/g-1.pdf"},
+        {"title": "Правила ИПИФ «Fixed Income USD»", "file": "/documents/rules.pdf"},
+    ]
+    rs = u.freedom_listed(objs, "ffin_fixed", u.FUNDS["ffin_fixed"][2])
+    assert [r.report_date for r in rs] == ["2026-02-01"]
+    assert rs[0].url.startswith("https://almaty-ffin.kz/file/documents/") and "%20" in rs[0].url
+    text = """Стоимость и состав активов ... по состоянию на «01» августа 2026 г.
+ Интервальный паевой инвестиционный фонд «Fixed Income USD»
+Итого активы                               6 466 155 852,86   6 565 775 049,91
+Итого обязательства                        1 083 807 466,01   1 073 650 151,17
+                                           5 382 348 386,85
+                                                              5 492 124 898,74
+Итого чистые активы
+"""
+    res = u._parse("freedom", text)
+    assert res["checked"] and res["nav_end"] == 5_382_348_386.85 and res["as_of"] == "2026-08-01"

@@ -87,6 +87,29 @@ def refresh_uk_reports(nb: pd.DataFrame) -> None:
     UK_REPORTS, UK_ISSUES = merged, issues
 
 
+# Funds that publish daily net assets and monthly reports both (Freedom): the report's net assets must equal
+# the daily figure of the report's day to the tenge - a difference becomes a data issue on the card.
+DAILY_REPORT_TOL = 1.0
+
+
+def check_reports_against_daily(ctx: "Context") -> None:
+    """The managers' monthly reports of funds with daily net assets, against those daily figures (as published,
+    before restore_nav): report "на 01.02" = the daily net assets of 31.01."""
+    for fid, months in UK_REPORTS.items():
+        s = ctx.nav[(ctx.nav["fund_id"] == fid) & ctx.nav["net_assets_kzt"].notna()]
+        if s.empty:
+            continue
+        daily = dict(zip(s["date"], s["net_assets_kzt"].astype(float)))
+        for rd, v in sorted(months.items()):
+            day = date.fromisoformat(rd) - timedelta(days=1)
+            if day not in daily:
+                continue
+            if abs(daily[day] - float(v)) > DAILY_REPORT_TOL:
+                UK_ISSUES.setdefault(fid, []).append(
+                    f"отчёт УК на {date.fromisoformat(rd):%d.%m.%Y}: СЧА {_ru_kzt(float(v))}, в ежедневных данных УК "
+                    f"на {day:%d.%m.%Y} — {_ru_kzt(daily[day])}")
+
+
 def load() -> Context:
     nav = db.load_nav()
     r = db.read("rates")
@@ -1059,6 +1082,7 @@ def build() -> dict:
     ctx = load()
     NAV_RESTORED.clear(); NAV_WHY.clear(); PRICE_RESTORED.clear()
     refresh_uk_reports(ctx.nb)
+    check_reports_against_daily(ctx)
     rows = []
     series = {}
     for f in FUNDS:

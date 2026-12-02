@@ -32,6 +32,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import quote
 
 import pandas as pd
 
@@ -43,6 +44,8 @@ CENTRAS_FILES = "https://cesec.kz/download/files/"
 UDC_YEAR = "https://udcapital.kz/ezhemesyachnye-otchety-o-sostave-aktivov-fonda/year/{year}"
 UDC_HOST = "https://udcapital.kz"
 BCC_LIST = "https://www.bcc-invest.kz/invoice"
+FREEDOM_PAGE = "https://almaty-ffin.kz/ru"  # the fund block lists every report in the page's data
+FREEDOM_FILES = "https://almaty-ffin.kz/file"
 BCC_PAGES = 4  # reports come out around the 10th; four pages of five hold every fund's latest month
 
 # fund id -> (kind, fund page, file-name pattern of its monthly reports). Centras files are matched by
@@ -59,9 +62,14 @@ FUNDS = {
     "bcc_kasx": ("bcc", None, r"«Индекс KASE»|«KASE Индекс"),
     "bcc_mbm": ("bcc", None, r"MBM Index KASE"),
     "bcc_euro": ("bcc", None, r"BCC Euro"),
+    # Freedom Finance: they publish daily net assets; their monthly reports are a check on those figures
+    "ffin_fixed": ("freedom", None, r"Fixed\s*Income\s*USD"),
+    "ffin_goodwill": ("freedom", None, r"Good\s*Will"),
 }
 # A word the report itself prints for the fund; a report naming another fund is not taken.
-FUND_WORDS = {"centras_kazn": "азначейств", "centras_euro": "еврооблигац", "centras_global": "лобальные рынки"}
+FUND_WORDS = {"centras_kazn": "азначейств", "centras_euro": "еврооблигац", "centras_global": "лобальные рынки",
+              # Freedom lists GoodWill's reports for 01.2024-04.2024 under Fixed Income's name
+              "ffin_fixed": "Fixed Income", "ffin_goodwill": "GoodWill"}
 
 _MONTHS = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8,
            "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12,
@@ -233,6 +241,16 @@ def ocr_text(pdf: str, dpi: int, psm: int, pages: int) -> str:
 
 def _parse(kind: str, text: str) -> dict:
     res = regform.parse_composition(text) if kind == "centras" else regform.parse(text)
+    if kind == "freedom":  # the form in tenge and tiyn; the date as «по состоянию на «01» февраля 2026 г.»
+        # A file can set a row's two figures on the lines above its label (Fixed Income on 01.08.2026).
+        fixed = re.sub(r"\n[ \t]*(\d[\d ]*,\d{2})[ \t]*\n[ \t]*(\d[\d ]*,\d{2})[ \t]*\n[ \t]*(Итого[^\n\d]*?)[ \t]*\n",
+                       r"\n\3    \1    \2\n", text)
+        if fixed != text:
+            res = regform.parse(fixed) if not res.get("checked") else res
+        m = re.search(r"по\s+состоянию\s+на\s+«?\s*(\d{1,2})\s*»?\s*([а-яё]+)\s+(20\d\d)", text, re.I)
+        if m and _month(m.group(2)):
+            res["as_of"] = date(int(m.group(3)), _month(m.group(2)), int(m.group(1))).isoformat()
+        return res
     # The regulator's form (UD Capital, BCC) is in thousands of tenge; OCR can lose the heading that says
     # so, hence no reliance on it - except a report that states another unit, which is not taken.
     if kind != "centras" and res.get("unit") == "валюта фонда":
@@ -389,8 +407,39 @@ def recently_failed() -> set[str]:
     return set(t.loc[t["fetched_at"] >= cut, "source"])
 
 
+_freedom_cache: list[dict] | None = None
+
+
+def freedom_listed(objs: list[dict], fund_id: str, name: str) -> list[Report]:
+    """Freedom Finance's monthly reports of the fund, as the fund block of almaty-ffin.kz lists them in the page
+    data: «Отчет ИПИФ "FixedIncome USD" за Январь 2026 года» -> /documents/<title>-<uuid>.pdf. The listed month can be
+    wrong (two October 2026 files are named after November 2025, and an entry «за Ноябрь 2026» opens October's
+    report), so the date printed in the report decides; a report for January is the one at 01.02."""
+    out = []
+    for o in objs:
+        t, f = str(o.get("title") or ""), str(o.get("file") or "")
+        if not re.search(name, t, re.I) or not f.endswith(".pdf") or not re.search(r"Отчет\s+ИПИФ", t, re.I):
+            continue
+        m = re.search(r"за\s+([а-яё]+)\s+(20\d\d)", t, re.I)
+        if not m or not _month(m.group(1)):
+            continue
+        nxt = (pd.Period(f"{m.group(2)}-{_month(m.group(1)):02d}", "M") + 1).start_time.date().isoformat()
+        out.append(Report(fund_id, nxt, FREEDOM_FILES + quote(f)))
+    return out
+
+
+def freedom_objects() -> list[dict]:
+    global _freedom_cache
+    if _freedom_cache is None:
+        from kzfunds.sources.bcc import nuxt_objects  # the same Nuxt page data as BCC's site
+        _freedom_cache = nuxt_objects(http.get_text(FREEDOM_PAGE), "file")
+    return _freedom_cache
+
+
 def discover(fund_id: str) -> list[Report]:
     kind, page_url, folder = FUNDS[fund_id]
+    if kind == "freedom":
+        return [r for r in freedom_listed(freedom_objects(), fund_id, folder) if r.report_date > clean.window_start().isoformat()]
     if kind == "centras":
         listed = centras_listed(http.get_text(page_url), fund_id, folder)
     elif kind == "bcc":
