@@ -110,6 +110,30 @@ def check_reports_against_daily(ctx: "Context") -> None:
                     f"на {day:%d.%m.%Y} — {_ru_kzt(daily[day])}")
 
 
+def cpi_levels() -> list:
+    """[month-end day, price level] from the statistics bureau's consumer price index (table cpi), for inflation
+    over the returns' periods; the level of the December before the first year is 100."""
+    from kzfunds.sources import cpi
+    df = db.read("cpi")
+    if df.empty:
+        return []
+    lv = cpi.index_levels(df)
+    first = pd.Period(min(lv), "M") - 1
+    out = [[first.end_time.date().isoformat(), 100.0]]
+    out += [[pd.Period(m, "M").end_time.date().isoformat(), round(v, 4)] for m, v in sorted(lv.items())]
+    return out
+
+
+def cpi_published() -> dict:
+    """Month-end day -> the bureau's own figures for that month, in percent: [to the previous month, to December,
+    to the same month a year before] - shown as they are where a period matches one of them exactly."""
+    df = db.read("cpi")
+    if df.empty:
+        return {}
+    return {pd.Period(m, "M").end_time.date().isoformat(): [float(a), float(b), float(c)]
+            for m, a, b, c in zip(df["month"], df["mom"], df["dec"], df["yoy"])}
+
+
 def load() -> Context:
     nav = db.load_nav()
     r = db.read("rates")
@@ -1253,6 +1277,8 @@ def build() -> dict:
         "rates": {"s": rates.index[0].date().isoformat(), "USD": [round(v, 2) for v in rates["USD"]],
                   "EUR": [round(v, 2) for v in rates["EUR"]]},
         "base_rate": [[d, r] for d, r in zip(base["date"], base["rate"])],
+        "cpi": cpi_levels(),
+        "cpi_pub": cpi_published(),
         "inflation": {"annual": float(infl["annualInflation"]), "date": infl["date"]} if infl is not None else None,
         "nb_date": ctx.nb["report_date"].max() if not ctx.nb.empty else None,
         "nb_total": _nb_totals(ctx.nb),

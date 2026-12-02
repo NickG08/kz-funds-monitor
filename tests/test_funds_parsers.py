@@ -461,3 +461,16 @@ def test_a_price_confirmed_by_hand_is_restored_from_net_assets_and_units(monkeyp
     metrics.PRICE_RESTORED.clear()
     out = metrics.restore_nav(BY_ID["bcc_val"], s)
     assert abs(out.at[i, "unit_price"] - (10.3 + 0.001 * i)) < 1e-9
+
+
+def test_cpi_levels_come_from_the_to_december_figures_not_chained_months():
+    import pandas as pd
+    from kzfunds.sources.cpi import file_url, index_levels
+
+    page = ('<td>Индекс потребительских цен по регионам</td><a href="/api/iblock/element/53473/file/ru/">'
+            '<td>Индекс потребительских цен и его составляющие за 2022-2026гг.</td><a href="/api/iblock/element/14511/file/ru/">')
+    assert file_url(page).endswith("/element/14511/file/ru/")
+    df = pd.DataFrame({"month": ["2025-11", "2025-12", "2026-01", "2026-11"],
+                       "mom": [100.8, 100.9, 101.0, 100.8], "dec": [111.4, 112.3, 101.0, 108.3], "yoy": [0, 0, 0, 0]})
+    lv = index_levels(df)
+    assert lv["2025-12"] == 112.3 and round(lv["2026-11"] / lv["2025-12"] - 1, 4) == 0.083

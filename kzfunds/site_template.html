@@ -430,7 +430,7 @@ const state = {
   period:'1y', mode:'fund',
   f:{manager:new Set(), ccy:new Set(), cat:new Set(), kind:new Set()},
   search:'', sortKey:'nav_kzt', sortDir:-1, open:null,
-  card:{period:'1y', mode:'fund', tab:'px', fx:true, allPay:false, allRed:false, notesOpen:false},
+  card:{period:'1y', mode:'fund', tab:'px', fx:true, infl:false, allPay:false, allRed:false, notesOpen:false},
   cmp:{ids:['centras_kazn','ffin_goodwill','halyk_val','bcc_val','alatau_harmoney'], period:'1y', mode:'kzt', base:true, usd:true},
 };
 
@@ -457,6 +457,33 @@ const t0 = s => Date.parse(s + 'T00:00:00Z');
 function seriesOf(id){ const s = D.series[id]; return s ? {start:t0(s.s), p:s.p, d:(s.d||[]).map(([e,a]) => [t0(e), a])} : null; }
 function priceAtT(id, t){ const s = seriesOf(id); if(!s) return null; const i = Math.floor((t - s.start)/DAY); if(i < 0) return null; return s.p[Math.min(i, s.p.length-1)]; }
 function rateAtT(ccy, t){ if(ccy==='KZT') return 1; const s = t0(D.rates.s), arr = D.rates[ccy]; const i = Math.floor((t - s)/DAY); return arr[Math.max(0, Math.min(i, arr.length-1))]; }
+// Consumer prices (statistics bureau): price level at month ends. Inflation over a period runs from the month end
+// nearest its start (a period from 30.10 starts at 31.10, not 30.09) to the last published month end on or before
+// its end - whole months, as published.
+const CPI = (D.cpi || []).map(([d, v]) => [t0(d), v]);
+function cpiMonthEnd(t){ let r = null; for(const x of CPI){ if(x[0] <= t) r = x; else break; } return r; }
+function cpiNearest(t){ let r = null; for(const x of CPI) if(!r || Math.abs(x[0] - t) < Math.abs(r[0] - t)) r = x; return r && Math.abs(r[0] - t) <= 16*DAY ? r : null; }
+// Where a period is exactly one the bureau publishes (one month, since December, twelve months), its own figure
+// is shown; other periods come from the price levels, accurate to about 0.1 point (the bureau rounds to 0.1).
+const CPI_PUB = D.cpi_pub || {};
+function inflPeriod(fromIso, toIso){
+  const a = cpiNearest(t0(fromIso)), b = cpiMonthEnd(t0(toIso));
+  if(!a || !b || b[0] <= a[0]) return null;
+  const ai = isoT(a[0]), bi = isoT(b[0]), pub = CPI_PUB[bi], months = Math.round((b[0] - a[0]) / (30.44*DAY));
+  let v = b[1]/a[1] - 1, how = 'расчёт по уровню цен';
+  if(pub && months === 1){ v = pub[0]/100 - 1; how = 'Бюро: к предыдущему месяцу'; }
+  else if(pub && ai === `${+bi.slice(0,4) - 1}-12-31`){ v = pub[1]/100 - 1; how = 'Бюро: к декабрю прошлого года'; }
+  else if(pub && months === 12){ v = pub[2]/100 - 1; how = 'Бюро: к тому же месяцу прошлого года'; }
+  else if(pub && months % 12 === 0){  // whole years: the bureau's annual figures multiplied - fewer rounded numbers
+    const y = +bi.slice(0,4), m = +bi.slice(5,7); let acc = 1, ok = true;
+    for(let k = 0; k < months/12; k++){ const e = CPI_PUB[isoT(Date.UTC(y - k, m, 0))]; if(!e){ ok = false; break; } acc *= e[2]/100; }
+    if(ok){ v = acc - 1; how = `Бюро: ${months/12} годовых значения (к тому же месяцу прошлого года), перемноженные`; } }
+  return {v, a: ai, b: bi, how};
+}
+// level on a day, spread evenly (geometrically) within its month; null after the last published month
+function cpiAt(t){ if(!CPI.length || t < CPI[0][0] || t > CPI[CPI.length-1][0]) return null;
+  for(let i = 1; i < CPI.length; i++){ const [ta, va] = CPI[i-1], [tb, vb] = CPI[i]; if(t <= tb) return va * Math.pow(vb/va, (t - ta)/(tb - ta)); }
+  return CPI[CPI.length-1][1]; }
 function periodStart(endT, key){
   const e = new Date(endT);
   if(key==='ytd') return Date.UTC(e.getUTCFullYear()-1, 11, 31);
@@ -794,16 +821,20 @@ function renderCard(f){
   const COLS = [...PER.map(([k,n]) => [k, n==='с нач. г.' ? 'с начала года' : n]), ...cal.map(y => ['Y'+y.year, String(y.year)])];
   const val = (k, which) => { if(k[0]==='Y'){ const y = cal.find(x => 'Y'+x.year===k); if(which==='fx') return fxCh(`${y.year-1}-12-31`, `${y.year}-12-31`); return which==='k' ? y[kk] : y.c; }
     const r = f.ret[k]; if(!r) return null; if(which==='fx') return fxCh(r.from, f.last); return which==='k' ? r[kk] : r.c; };
-  const rows = [[c.mode==='fund'?'fund':'', `Фонд, ${CCY_IN[f.ccy]}`, 'f'], [c.mode==='kzt'?'fund':'', `Фонд, ${CCY_IN[alt]}`, 'k'], ['fx', `Курс ${rc}/KZT`, 'fx']];
+  const rows = [[c.mode==='fund'?'fund':'', `Фонд, ${CCY_IN[f.ccy]}`, 'f'], [c.mode==='kzt'?'fund':'', `Фонд, ${CCY_IN[alt]}`, 'k'], ['fx', `Курс ${rc}/KZT`, 'fx'], ['fx', 'Инфляция в ₸', 'i']];
+  const inflOf = k => { if(k[0]==='Y'){ const y = +k.slice(1); return inflPeriod(`${y-1}-12-31`, `${y}-12-31`); } const r = f.ret[k]; return r ? inflPeriod(r.from, f.last) : null; };
   const gapAt = PER.length;
   const retHtml = `<table class="fc-ret"><thead><tr><th></th>${COLS.map(([k,n],i) => `<th class="${i===gapAt?'gap':''}">${n}</th>`).join('')}</tr></thead><tbody>`
-    + rows.map(([rc, label, w]) => `<tr class="${rc}"><td>${label}</td>${COLS.map(([k],i) => { const v = val(k, w); return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}">${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
+    + rows.map(([rc, label, w]) => `<tr class="${rc}"><td>${label}</td>${COLS.map(([k],i) => {
+        if(w==='i'){ const x = inflOf(k); return `<td class="num ${i===gapAt?'gap':''}" ${x ? `title="рост цен с ${dmy(x.a)} по ${dmy(x.b)} · ${x.how}"` : ''}>${x ? pctS(x.v, 1) : '—'}</td>`; }
+        const v = val(k, w); return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}">${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
   const a3 = f.ret['3y']?.a;
   const retFoot = 'Доходность за период: (цена в конце + выплаты за период) ÷ цена в начале − 1, как у Банка России.'
     + (a3!=null ? ` За 3 года это ${pctS(a3)} в среднем за год.` : '')
     + (f.ccy !== 'KZT' ? ` В тенге цена и каждая выплата пересчитаны по курсу НБРК своей даты. Разница между строками «${CCY_IN[f.ccy]}» и «в ₸» объясняется курсом: минус у курса значит, что тенге укрепился.`
        : ` В долларах цена и каждая выплата пересчитаны по курсу НБРК своей даты. Строка «в $» показывает, обогнал ли фонд изменение курса: плюс у курса значит, что тенге ослаб и доллар подорожал.`)
-    + (cal.length ? ' Годы — полные календарные.' : '');
+    + (cal.length ? ' Годы — полные календарные.' : '')
+    + (CPI.length ? ` Инфляция — рост потребительских цен в Казахстане (Бюро национальной статистики) целыми месяцами: с конца месяца, ближайшего к началу периода, по последний опубликованный месяц (${dmy(isoT(CPI[CPI.length-1][0]))}); наведите на ячейку, чтобы увидеть даты. За месяц, с начала года, за 12 месяцев и за календарный год — цифры Бюро как есть; за 3 года — три годовых цифры Бюро, перемноженные; за 3 и 6 месяцев — расчёт по уровню цен. Бюро публикует цифры с одним знаком после запятой, поэтому расчётные периоды точны примерно до 0,1–0,2 п.п. На графике рост цен внутри месяца показан равномерным. Сравнивать инфляцию стоит с доходностью в тенге.` : '');
 
   // passport (unit-price tab)
   const yr = (f.divs||[]).filter(x => Date.parse(x.ex) > Date.parse(f.last) - 365*DAY).reduce((a,x) => a + x.share, 0);
@@ -851,7 +882,7 @@ function renderCard(f){
     <section class="fc-sec"><h3>График ${seg('ctab', [['px','Стоимость пая'],['nav','СЧА', !hasNav && !f.nav_months.length]], c.tab)}
       ${f.ccy !== 'KZT' || c.tab === 'px' ? `<span class="aside">валюта ${seg('cmode', [['fund', CCY_IN[f.ccy]],['kzt', CCY_IN[alt]]], c.mode)}</span>` : ''}</h3>
       <div class="fc-ctl">${perBtns}<span class="fc-badge num" id="fc-badge"></span><span class="grow"></span>
-        ${fxFund && c.tab==='px' && !monthly ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>` : ''}</div>
+        ${fxFund && c.tab==='px' && !monthly ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>${CPI.length ? `<button class="fc-chk" data-act="infl" aria-pressed="${c.infl}">инфляция</button>` : ''}` : ''}</div>
       <div id="fc-chart">${hasSeries || c.tab==='nav' ? '' : '<div class="empty">УК публикует только текущую цену пая. График появится, когда накопится история.</div>'}</div>
       <div class="fc-legend" id="fc-legend"></div><ol class="fc-events" id="fc-events" hidden></ol></section>
     <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><p class="fc-foot">${retFoot}</p></section>
@@ -864,9 +895,16 @@ function drawPriceTab(f){
   const c = state.card, box = document.getElementById('fc-chart'), P = cardPoints(f, c.period); if(!P) return;
   const pts = P.pts, n = pts.length, fxFund = f.ccy !== 'KZT', showF = c.fx, alt = ALT_CCY(f), rc = RATE_CCY(f), inAlt = CCY_IN[alt];
   const g = p => c.mode==='kzt' ? p.gK : p.gF, o = p => c.mode==='kzt' ? p.gF : p.gK;
+  // inflation: prices in tenge since the period's start, against the fund in tenge
+  const showI = c.infl && CPI.length, kzt = p => f.ccy==='KZT' ? p.gF : p.gK, mainIsKzt = (f.ccy==='KZT') === (c.mode!=='kzt');
+  const c0 = showI ? cpiAt(pts[0].t) : null;
+  if(showI) pts.forEach(p => { const v = c0 ? cpiAt(p.t) : null; p.inf = v ? v/c0 - 1 : null; });
+  const extraKzt = showI && !mainIsKzt && !showF, iPts = showI ? pts.map((p,i) => [p,i]).filter(([p]) => p.inf != null) : [];
   const W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = W < 600 ? 66 : 118, PT = 16, PB = 26;
   let lo = Math.min(0, ...pts.map(g)), hi = Math.max(0, ...pts.map(g));
   if(showF){ lo = Math.min(lo, ...pts.map(p => Math.min(o(p), p.fx))); hi = Math.max(hi, ...pts.map(p => Math.max(o(p), p.fx))); }
+  if(iPts.length){ lo = Math.min(lo, ...iPts.map(([p]) => p.inf)); hi = Math.max(hi, ...iPts.map(([p]) => p.inf)); }
+  if(extraKzt){ lo = Math.min(lo, ...pts.map(kzt)); hi = Math.max(hi, ...pts.map(kzt)); }
   const pad = (hi-lo)*0.08 || 0.01; lo -= pad; hi += pad;
   const X = i => PL + (W-PL-PR)*i/Math.max(1, n-1), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
   const path = fn => pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(fn(p)).toFixed(1)).join('');
@@ -878,6 +916,8 @@ function drawPriceTab(f){
     const back = pts.map((p,i) => 'L' + X(n-1-i).toFixed(1) + ' ' + Y(o(pts[n-1-i])).toFixed(1)).join('');
     svg += `<path d="${path(g)}${back}Z" fill="var(--s2)" opacity=".12"/><path d="${path(p => p.fx)}" fill="none" stroke="var(--s2)" stroke-width="1.5" stroke-dasharray="2 3"/><path d="${path(o)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-linejoin="round"/>`;
   }
+  if(extraKzt) svg += `<path d="${path(kzt)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-linejoin="round"/>`;
+  if(iPts.length > 1) svg += `<path d="${iPts.map(([p,i], j) => (j?'L':'M') + X(i).toFixed(1) + ' ' + Y(p.inf).toFixed(1)).join('')}" fill="none" stroke="var(--s5)" stroke-width="2" stroke-dasharray="6 3"/>`;
   svg += `<path d="${path(g)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
   const idx = d => pts.findIndex(p => p.d >= d);
   const evs = [];
@@ -889,6 +929,8 @@ function drawPriceTab(f){
   // direct labels at the line ends, nudged apart
   const L = [{v:g(pts[n-1]), c:'--accent', t:'фонд ' + (c.mode==='kzt' ? inAlt : CCY_IN[f.ccy])}];
   if(showF) L.push({v:o(pts[n-1]), c:'--s2', t:'фонд ' + (c.mode==='kzt' ? CCY_IN[f.ccy] : inAlt)}, {v:pts[n-1].fx, c:'--s2', t:'курс'});
+  if(extraKzt) L.push({v:kzt(pts[n-1]), c:'--s2', t:'фонд в ₸'});
+  if(iPts.length) L.push({v:iPts[iPts.length-1][0].inf, c:'--s5', t:'инфляция'});
   L.forEach(l => l.y = Y(l.v)); L.sort((a,b) => a.y - b.y); for(let i = 1; i < L.length; i++) if(L[i].y - L[i-1].y < 13) L[i].y = L[i-1].y + 13;
   for(const l of L) svg += `<text class="lbl" x="${W-PR+6}" y="${l.y+4}" style="fill:var(${l.c})"><tspan>${pctS(l.v,1)}</tspan>${W < 600 ? '' : `<tspan dx="5" style="font-weight:400">${l.t}</tspan>`}</text>`;
   svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
@@ -900,7 +942,8 @@ function drawPriceTab(f){
     + (showF ? `<span>${sw('--s2')}фонд ${c.mode==='kzt' ? CCY_IN[f.ccy] : inAlt}</span><span>${sw('--s2','2 3',1.5)}курс ${rc}/KZT</span>` : '')
     + ((f.events||[]).some(e => e.k==='pay' && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s3)"/></svg>выплата дохода</span>' : '')
     + ((f.events||[]).some(e => e.k==='redeem' && !e.m && e.d > pts[0].d) ? '<span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--s4)"/></svg>выкуп паёв</span>' : '')
-    + (P.partial ? `<span>фонд моложе периода: с ${dmy(pts[0].d)}</span>` : '');
+    + (P.partial ? `<span>фонд моложе периода: с ${dmy(pts[0].d)}</span>` : '')
+    + (iPts.length ? `<span>${sw('--s5','6 3')}инфляция в ₸ по ${dmy(isoT(CPI[CPI.length-1][0]))} — сравнивайте с фондом в ₸</span>` + (extraKzt ? `<span>${sw('--s2')}фонд в ₸</span>` : '') : (showI ? '<span>за этот период данных об инфляции нет</span>' : ''));
   const ol = document.getElementById('fc-events');
   ol.innerHTML = evs.map((e,i) => `<li><span class="fc-evn ${e.k==='issue'?'issue':''}">${i+1}</span><span><b>${dmy(e.d)}</b> · ${esc(e.t)}</span></li>`).join(''); ol.hidden = !evs.length;
   hover(box.querySelector('svg'), W, PL, PR, n, (i) => { const p = pts[i], rt = p.rate;
@@ -910,6 +953,8 @@ function drawPriceTab(f){
       + `<div class="h">изменение с ${dmy(pts[0].d)} (начало периода), с учётом выплат</div>`;
     if(showF || c.mode==='kzt') h += row(`фонд ${CCY_IN[f.ccy]}`, pctS(p.gF), cls(p.gF)) + row(`курс ${rc}/KZT`, pctS(p.fx), cls(p.fx)) + `<div class="r sum"><span>фонд ${inAlt}</span><b class="${cls(p.gK)}">${pctS(p.gK)}</b></div>`;
     else h += row(`фонд ${CCY_IN[f.ccy]}`, pctS(g(p)), cls(g(p)));
+    if(extraKzt) h += row('фонд в ₸', pctS(kzt(p)), cls(kzt(p)));
+    if(showI && p.inf != null) h += row('инфляция в ₸', pctS(p.inf), '');
     const pv = (f.events||[]).filter(e => (e.k==='pay' || e.k==='redeem') && !e.m && e.d > pts[Math.max(0,i-1)].d && e.d <= p.d);
     return {html: h + pv.map(e => `<div class="e">${esc(e.t)}</div>`).join(''), y: Y(g(p)), x: X(i)}; });
 }
@@ -1122,6 +1167,7 @@ document.querySelector('#funds tbody').addEventListener('click', e => {
   else if(sg?.dataset.seg==='cmode') c.mode = b.dataset.v;
   else if(sg?.dataset.seg==='ctab') c.tab = b.dataset.v;
   else if(b.dataset.act==='fx') c.fx = !c.fx;
+  else if(b.dataset.act==='infl') c.infl = !c.infl;
   else if(b.dataset.act==='pays') c.allPay = !c.allPay;
   else if(b.dataset.act==='reds') c.allRed = !c.allRed;
   else return;

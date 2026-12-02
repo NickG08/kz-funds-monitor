@@ -14,7 +14,7 @@ import pandas as pd
 from kzfunds import clean, db, uk_reports
 from kzfunds.funds import FUNDS
 from kzfunds.sources import fetch as fetch_fund
-from kzfunds.sources import alatau_news, benchmarks, dividends, kase, nationalbank, rates
+from kzfunds.sources import alatau_news, benchmarks, cpi, dividends, kase, nationalbank, rates
 
 logger = logging.getLogger("kzfunds.pipeline")
 
@@ -68,6 +68,12 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
         logger.info("Base rate: %d decisions", len(br))
     except Exception as e:
         logger.error("Base rate failed: %s", e)
+    try:  # consumer prices, monthly, from the statistics bureau (inflation over any period)
+        c = cpi.fetch()
+        db.replace("cpi", c)
+        logger.info("CPI: %d months, last %s", len(c), c["month"].max())
+    except Exception as e:
+        logger.error("CPI failed (kept the last one): %s", e)
     try:  # API only; when it is down the indicators read last time stay
         ind = benchmarks.indicators(clean.window_start())
         db.replace("indicators", ind.astype({"date": str}))
