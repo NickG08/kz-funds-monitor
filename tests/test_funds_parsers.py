@@ -432,3 +432,15 @@ def test_a_copied_figure_is_restored_only_when_rare_and_confirmed(monkeypatch):
     monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2024-09"}, "2026-07")})
     metrics.PRICE_RESTORED.clear()
     assert metrics.restore_nav(BY_ID["ffin_goodwill"], s).at[i, "unit_price"] == price[i] and not metrics.PRICE_RESTORED
+
+
+def test_base_rate_falls_back_to_the_site_tables_when_the_api_is_down(monkeypatch):
+    from kzfunds.sources import benchmarks
+
+    def down(*a, **k):
+        raise ConnectionError("reset")
+    monkeypatch.setattr(benchmarks.http, "get", down)
+    monkeypatch.setattr(benchmarks, "_site_decisions",
+                        lambda years: [{"date": "2026-10-27", "rate": 15.75}, {"date": "2026-09-07", "rate": 16.25}])
+    df = benchmarks.base_rate(date(2024, 1, 1))
+    assert list(df["rate"]) == [16.25, 15.75]

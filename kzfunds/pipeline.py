@@ -62,13 +62,18 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
     except Exception as e:
         logger.error("NBRK rates failed: %s", e)
 
-    try:
-        db.replace("base_rate", benchmarks.base_rate(clean.window_start()).astype({"date": str}))
+    try:  # the API, or the site's tables when the API is down
+        br = benchmarks.base_rate(clean.window_start())
+        db.replace("base_rate", br.astype({"date": str}))
+        logger.info("Base rate: %d decisions", len(br))
+    except Exception as e:
+        logger.error("Base rate failed: %s", e)
+    try:  # API only; when it is down the indicators read last time stay
         ind = benchmarks.indicators(clean.window_start())
         db.replace("indicators", ind.astype({"date": str}))
-        logger.info("Benchmarks: base rate and %d days of indicators", len(ind))
+        logger.info("Indicators: %d days", len(ind))
     except Exception as e:
-        logger.error("Benchmarks failed: %s", e)
+        logger.error("Indicators failed (kept the last ones): %s", e)
 
     old = db.read("dividends")
     try:

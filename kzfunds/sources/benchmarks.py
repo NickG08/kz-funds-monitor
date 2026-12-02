@@ -12,11 +12,14 @@ from __future__ import annotations
 
 from datetime import date
 
+import logging
 import re
 
 import pandas as pd
 
 from kzfunds import http
+
+logger = logging.getLogger("kzfunds.benchmarks")
 
 API = "https://data.nationalbank.kz/api/v1/data/"
 
@@ -43,8 +46,17 @@ def _site_decisions(years: list[int]) -> list[dict]:
 
 
 def base_rate(since: date | None = None) -> pd.DataFrame:
-    """Every base rate decision: effective date, rate in % a year."""
-    rows = [{"date": r["effectiveDate"], "rate": float(r["rate"])} for r in http.get(API + "base-rate").json()]
+    """Every base rate decision: effective date, rate in % a year. From the open data API; when the API does not
+    answer (it dropped connections for days in 11.2026), from the yearly tables on nationalbank.kz alone - the two
+    agree on every decision since 2023 (checked 02.12.2026)."""
+    try:
+        rows = [{"date": r["effectiveDate"], "rate": float(r["rate"])} for r in http.get(API + "base-rate").json()]
+    except Exception as e:
+        logger.warning("Base rate API failed (%s); taking the decisions from nationalbank.kz", e)
+        first = (since or date(date.today().year - 3, 1, 1)).year - 1
+        rows = _site_decisions(list(range(first, date.today().year + 1)))
+        if not rows:
+            raise
     first_api = min(r["date"] for r in rows) if rows else "9999"
     if since and since.isoformat() < first_api:
         rows += [r for r in _site_decisions(list(range(since.year - 1, int(first_api[:4]) + 1))) if r["date"] < first_api]
