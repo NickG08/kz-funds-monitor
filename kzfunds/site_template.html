@@ -134,6 +134,11 @@
   .tools .grow{ flex:1; }
 
   .tabs{ display:flex; gap:2px; border-bottom:1px solid var(--line-strong); align-items:flex-end; flex-wrap:wrap; }
+  /* search and reset sit in the tab row, left of the tabs, as in KZ Bonds Monitor */
+  .tabtools{ order:-1; margin-right:auto; display:flex; gap:8px; align-items:center; padding:0 0 6px; }
+  .tabtools .searchbox{ width:240px; }
+  .tabtools[hidden]{ display:none !important; }
+  @media (max-width:640px){ .tabtools{ width:100%; padding:8px 0; } .tabtools .searchbox{ flex:1; width:auto; } }
   .tab{ font-size:13px; font-weight:600; color:var(--muted); background:none; border:none; padding:10px 16px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
   .tab.active{ color:var(--ink); border-bottom-color:var(--accent); }
   .tabpanel{ display:none; background:var(--surface); border:1px solid var(--line-strong); border-top:none; border-radius:0 0 4px 4px; }
@@ -368,6 +373,10 @@
     <button class="tab active" data-tab="table">Фонды</button>
     <button class="tab" data-tab="compare">Сравнение</button>
     <button class="tab" data-tab="note">Записка</button>
+    <div class="tabtools" id="tabtools">
+      <input class="searchbox" id="f-search" type="search" placeholder="Поиск: фонд, УК, ISIN, тикер" aria-label="Поиск">
+      <button class="resetbtn" id="reset">Сбросить фильтры</button>
+    </div>
   </div>
 
   <div class="tabpanel active" id="panel-table">
@@ -378,9 +387,6 @@
         <button data-mode="fund" class="active">в валюте фонда</button>
         <button data-mode="kzt">в тенге</button>
       </div>
-      <span class="grow"></span>
-      <input class="searchbox" id="f-search" type="search" placeholder="Поиск: фонд, УК, ISIN, тикер" aria-label="Поиск">
-      <button class="resetbtn" id="reset">Сбросить фильтры</button>
     </div>
     <div class="tablewrap" id="tablewrap"><table class="funds" id="funds"><thead></thead><tbody></tbody></table></div>
     <div class="foot"><span id="rowcount"></span><span>Доходность — прирост стоимости пая за период. Наведите на ячейку, чтобы увидеть % годовых по формуле АРРФР.</span></div>
@@ -602,8 +608,8 @@ document.getElementById('filters').addEventListener('click', e => {
   const set = state.f[b.dataset.f]; set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v);
   renderAll();
 });
-document.getElementById('f-search').addEventListener('input', e => { state.search = e.target.value; renderFilters(); renderTable(); renderKpis(); });
-document.getElementById('reset').addEventListener('click', () => { Object.values(state.f).forEach(v => v instanceof Set && v.clear()); state.search = ''; document.getElementById('f-search').value = ''; renderAll(); });
+document.getElementById('f-search').addEventListener('input', e => { state.search = e.target.value; renderFilters(); renderTable(); renderKpis(); renderComparePick(); });
+document.getElementById('reset').addEventListener('click', () => { Object.values(state.f).forEach(v => v instanceof Set && v.clear()); state.search = ''; document.getElementById('f-search').value = ''; renderAll(); renderComparePick(); });
 
 /* ---------- KPIs ---------- */
 // Shares with one decimal, so a small but real share never reads as 0%.
@@ -1124,8 +1130,10 @@ document.querySelector('#funds tbody').addEventListener('click', e => {
 
 /* ---------- compare ---------- */
 function renderComparePick(){
+  // the search box narrows the list; funds already picked always stay in it
+  const q = state.search.trim().toLowerCase(), hit = f => !q || state.cmp.ids.includes(f.id) || [f.name, f.manager, f.isin, f.kase].some(v => (v||'').toLowerCase().includes(q));
   const groups = Object.keys(CAT).map(cat => {
-    const items = F.filter(f => f.cat===cat && D.series[f.id]).map(f => { const i = state.cmp.ids.indexOf(f.id); const full = state.cmp.ids.length >= 5 && i < 0;
+    const items = F.filter(f => f.cat===cat && D.series[f.id] && hit(f)).map(f => { const i = state.cmp.ids.indexOf(f.id); const full = state.cmp.ids.length >= 5 && i < 0;
       return `<label class="pick"><input type="checkbox" data-cmp="${f.id}" ${i>=0?'checked':''} ${full?'disabled':''}><span class="sw" style="background:${i>=0 ? SERIES_COLORS[i] : 'transparent'}; border:1px solid ${i>=0 ? 'transparent' : 'var(--line-strong)'}"></span><span>${esc(f.name)}</span><span class="ccy">${f.ccy}</span></label>`; }).join('');
     return items ? `<div class="pickgrp">${CAT[cat]}</div>${items}` : '';
   }).join('');
@@ -1166,7 +1174,7 @@ document.getElementById('cmp-main').addEventListener('click', e => {
 });
 
 /* ---------- tabs, theme ---------- */
-function openTab(name){ document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===name)); document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('active', p.id==='panel-'+name)); if(name==='compare') renderCompare(); }
+function openTab(name){ document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===name)); document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('active', p.id==='panel-'+name)); document.getElementById('tabtools').hidden = name==='note'; if(name==='compare') renderCompare(); }
 document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if(t) openTab(t.dataset.tab); });
 document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
   const v = b.dataset.themeBtn; if(v) document.documentElement.setAttribute('data-theme', v); else document.documentElement.removeAttribute('data-theme');
