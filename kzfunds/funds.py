@@ -43,8 +43,7 @@ BCC = "https://www.bcc-invest.kz/l/"
 FUNDS: list[Fund] = [
     # Halyk Finance - data-plot JSON, share and net assets in KZT and USD.
     Fund("halyk_val", "Облигации в $", "Halyk Finance", "interval", "USD", "halyk",
-         HALYK + "ipif-halyk-valyutnyy.html", "KZPF00000041", "HFINhv", ("Halyk-Валютный", "Облигации в $"),
-         "история пересчитана под номинал 1 USD (сен 2026)"),
+         HALYK + "ipif-halyk-valyutnyy.html", "KZPF00000041", "HFINhv", ("Halyk-Валютный", "Облигации в $")),
     Fund("halyk_bal", "Баланс (50/50)", "Halyk Finance", "interval", "USD", "halyk",
          HALYK + "ipif-halyk-sbalansirovannyy.html", "KZPF00000520", "HFINhs",
          ("Баланс (50/50)", "Halyk – Сбалансированный", "Halyk - Сбалансированный")),
@@ -57,8 +56,7 @@ FUNDS: list[Fund] = [
          HALYK + "ipif-halyk-tenge.html", "KZPF00000801", "", ("KZ - Облигации", "Halyk Tenge")),
     # BCC Invest - __NUXT_DATA__; full history only for the two oldest funds.
     Fund("bcc_val", "ЦентрКредит – Валютный", "BCC Invest", "interval", "USD", "bcc_history",
-         BCC + "val", "KZPF00000058", "BCCI_cc", ("ЦентрКредит - Валютный",),
-         "номинал 100→10 USD (авг 2026), история пересчитана"),
+         BCC + "val", "KZPF00000058", "BCCI_cc", ("ЦентрКредит - Валютный",)),
     Fund("bcc_rb", "ЦентрКредит – Разумный баланс", "BCC Invest", "interval", "KZT", "bcc_history",
          BCC + "rb", "KZPF00000231", "BCCIrb", ("ЦентрКредит - Разумный баланс",)),
     Fund("bcc_elite", "BCC Elite", "BCC Invest", "interval", "KZT", "bcc_current",
@@ -82,31 +80,27 @@ FUNDS: list[Fund] = [
          ALATAU + "dostar", "KZPF00000173", "FHJIds", ("doSTAR",)),
     # Centras Securities - data-plot JSON with unix time; unit price only.
     Fund("centras_kazn", "Казначейство", "Сентрас Секьюритиз", "open", "KZT", "centras",
-         CENTRAS + "opif-kaznacheystvo/", "KZPF00000280", "CSECtf", ("Казначейство",),
-         "СЧА не публикуется — берётся из файла Нацбанка"),
+         CENTRAS + "opif-kaznacheystvo/", "KZPF00000280", "CSECtf", ("Казначейство",)),
     Fund("centras_euro", "Фонд еврооблигаций", "Сентрас Секьюритиз", "interval", "USD", "centras",
          CENTRAS + "ipif-fond-evroobligaciy/", "KZPF00000025", "CSECfe", ("Фонд еврооблигаций",)),
     Fund("centras_global", "Сентрас – Глобальные рынки", "Сентрас Секьюритиз", "interval", "USD", "centras",
          CENTRAS + "ipif-sentras-globalnye-rynki/", "KZPF00000033", "CSECgm", ("Сентрас-Глобальные рынки",)),
     # Freedom Finance - one JSON API, one key per fund.
     Fund("ffin_fixed", "Fixed Income USD", "Фридом Финанс", "interval", "USD", "freedom",
-         "37", "KZPF00000082", "FFIN_or", ("Fixed Income",),
-         "скачок номинала 28.11.2019 (вне окна)"),
+         "37", "KZPF00000082", "FFIN_or", ("Fixed Income",)),
     Fund("ffin_goodwill", "GoodWill KZT", "Фридом Финанс", "interval", "KZT", "freedom",
          "32", "KZPF00000090", "FFINgw", ("GoodWill",)),
     # Investment Company Standard - compressed data-plot "x<unix>a<unit>b<net assets>".
     Fund("std_prime", "Standard Prime", "ИК Standard", "open", "KZT", "standard",
          STANDARD + "opif-standard-prime/", "KZPF00001015", "STDIprm", ("Standard Prime",)),
     Fund("std_euro", "Standard – Еврооблигации", "ИК Standard", "interval", "USD", "standard",
-         STANDARD + "ipif-standard-evroobligatsii/", "KZPF00000843", "", ("Standard-Еврооблигации",),
-         "ISIN уточнить"),
+         STANDARD + "ipif-standard-evroobligatsii/", "KZPF00000843", "", ("Standard-Еврооблигации",)),
     Fund("std_spif", "S&Pif", "ИК Standard", "interval", "USD", "standard",
-         STANDARD + "ipif-spif/", "KZPF00000892", "", ("S&Pif", "Wealth IQ Solutions"),
-         "ISIN уточнить"),
+         STANDARD + "ipif-spif/", "KZPF00000892", "", ("S&Pif", "Wealth IQ Solutions")),
     # UD Capital - compressed data-plot "x<unix>y<unit>"; no net assets.
     Fund("udc_progress", "UDC Progress", "UD Capital", "interval", "USD", "udc",
          "https://udcapital.kz/intervalnyy-paevoy-investitsionnyy-fond-udc-progress/", "KZPF00000751", "",
-         ("UDC Progress",), "СЧА не публикуется — берётся из файла Нацбанка"),
+         ("UDC Progress",)),
     # ForteFinance - monthly PDF reports.
     Fund("forte_tabys", "TABYS Capital", "ForteFinance", "interval", "USD", "forte",
          "https://finance.forte.kz/ru/fond/tabys-capital", "KZPF00000645", "", ("TABYS Capital",)),
