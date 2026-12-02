@@ -1008,9 +1008,16 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
         for (fid, d), (pub, res) in sorted(NAV_RESTORED.items()):
             if fid == f.id:
+                why = NAV_WHY.get((fid, d))
                 out.append({"k": "navfix", "t": f"СЧА на {date.fromisoformat(d):%d.%m.%Y} на сайте УК — {_ru(pub, 0)} {sym}, "
-                                                f"с ошибкой: число паёв накануне и на следующий день одинаково, а в этот день "
+                                                + (f"точная копия СЧА соседнего дня ({why}); " if why else "с ошибкой: ")
+                                                + f"число паёв накануне и на следующий день одинаково, а в этот день "
                                                 f"отличается. СЧА восстановлена: паи × цена пая этого дня = {_ru(res, 0)} {sym}"})
+        for (fid, d), (pub, res, why) in sorted(PRICE_RESTORED.items()):
+            if fid == f.id:
+                out.append({"k": "fixed", "t": f"цена пая на {date.fromisoformat(d):%d.%m.%Y} на сайте УК — {_ru(pub, 5)} {sym}, точная "
+                                               f"копия цены соседнего дня: УК её не пересчитала ({why}; число паёв накануне и на "
+                                               f"следующий день одинаково). Цена исправлена: СЧА ÷ паи = {_ru(res, 5)} {sym}"})
         for d in glitch_days(f.id):
             out.append({"k": "navbad", "t": NAV_GLITCH_DAYS[(f.id, d)] + ". День не показан на графике СЧА и в притоке "
                                             "денег клиентов по дням; на итоги за период не влияет"})
@@ -1050,7 +1057,7 @@ def structure(nb: pd.DataFrame) -> dict | None:
 
 def build() -> dict:
     ctx = load()
-    NAV_RESTORED.clear()
+    NAV_RESTORED.clear(); NAV_WHY.clear(); PRICE_RESTORED.clear()
     refresh_uk_reports(ctx.nb)
     rows = []
     series = {}
@@ -1244,21 +1251,105 @@ def glitch_days(fund_id: str) -> list[str]:
 
 # Days whose net assets restore_nav replaced: (fund, day) -> (published, restored), filled by build().
 NAV_RESTORED: dict[tuple[str, str], tuple[float, float]] = {}
+NAV_WHY: dict[tuple[str, str], str] = {}  # the confirmation for a net-assets figure found copied from a neighbour
 # Units the day before and the day after a wrong day may differ by this share and still count as the same.
 RESTORE_UNITS_TOL = 1e-5
 
 
+def stale_values(f: Fund, o: pd.DataFrame) -> dict[str, tuple[str, str]]:
+    """Days on which the manager left one figure unchanged from a neighbouring day - the unit price or the net
+    assets is an exact copy, to the last digit - so that the units (net assets / price) jump for that day and come
+    back the next. Taken only when such a copy is rare for the fund (at most STALE_MAX_REPEATS days in its history,
+    so that it is not the manager's habit, as BCC «Валютный» repeats its price over days off) and confirmed from
+    outside the figures: the Central Depository shows no placement or redemption of units in that month, or the
+    whole net-assets row is copied (in dollars and in tenge, though the NBRK rate changed).
+    Returns day -> ('price' | 'nav', the confirmation in words)."""
+    if len(o) < 3:
+        return {}
+    o = o.reset_index(drop=True)
+    p, n = o["unit_price"], o["net_assets"]
+    nk = o["net_assets_kzt"] if "net_assets_kzt" in o else pd.Series([None] * len(o))
+    u = n / p
+    repeats = {"price": int((p == p.shift(1)).sum()), "nav": int((n == n.shift(1)).sum())}
+    ops, last = CSD_MONTHS.get(f.isin, (None, None))
+    out = {}
+    for i in range(1, len(o) - 1):
+        if not (u[i - 1] > 0 and u[i] > 0 and u[i + 1] > 0):
+            continue
+        jump, back = u[i] / u[i - 1] - 1, u[i + 1] / u[i - 1] - 1
+        if abs(jump) < STALE_MIN_JUMP or abs(back) > RESTORE_UNITS_TOL:
+            continue
+        same_p = p[i] in (p[i - 1], p[i + 1])
+        same_n = n[i] in (n[i - 1], n[i + 1])
+        if same_p == same_n:  # neither or both: no telling which is wrong
+            continue
+        field = "price" if same_p else "nav"
+        if repeats[field] > STALE_MAX_REPEATS:
+            continue
+        month = o["date"][i].strftime("%Y-%m")
+        why = None
+        if ops is not None and last and month <= last and month not in ops:
+            why = f"по статистике Центрального депозитария операций с паями в {o['date'][i]:%m.%Y} не было"
+        elif field == "nav" and pd.notna(nk[i]) and nk[i] != n[i] and any(
+                n[i] == n[j] and nk[i] == nk[j] for j in (i - 1, i + 1)):
+            why = "строка СЧА скопирована целиком — и в долларах, и в тенге, хотя курс НБРК за день изменился"
+        if why:
+            out[o["date"][i].isoformat()] = (field, why)
+    return out
+
+
+# A one-day jump in units smaller than this is the managers' rounding (Standard), not a wrong figure.
+STALE_MIN_JUMP = 1e-4
+# A fund that repeats a figure more often than this does it by habit; a repeat there proves nothing.
+STALE_MAX_REPEATS = 2
+# Days whose unit price restore_nav replaced: (fund, day) -> (published, restored, why), filled by build().
+PRICE_RESTORED: dict[tuple[str, str], tuple[float, float, str]] = {}
+
+
 def restore_nav(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
-    """Net assets of a day where the manager published a wrong figure, worked out again: when the number of
-    units (net assets / price) is the same the day before and the day after - nothing was issued or redeemed -
-    the day's net assets are those units times the day's unit price (the price of such days lies on its
-    neighbours' path, only the net assets jump). Covers the days the units check finds (nav_suspect_days) and
-    the smaller ones found by hand (NAV_GLITCH_DAYS); a day whose neighbours disagree is left as it is."""
+    """A day on which the manager published a wrong figure, worked out again. When the number of units (net assets
+    / price) is the same the day before and the day after - nothing was issued or redeemed - the wrong figure
+    follows from the other one and those units:
+      - net assets = units x the day's price: the days the units check finds (nav_suspect_days, jumps over 1%,
+        where the price lies on its neighbours' path), the ones found by hand (NAV_GLITCH_DAYS), and the days on
+        which the net assets were left unchanged from a neighbouring day (stale_values);
+      - price = net assets / units: the days on which the price was left unchanged (stale_values).
+    A day whose neighbours disagree is left as it is."""
     o = s[s["net_assets"].notna() & s["unit_price"].notna()]
-    days = set(nav_suspect_days(o)) | {d for (fid, d) in NAV_GLITCH_DAYS if fid == f.id}
+    stale = stale_values(f, o)
+    days = set(nav_suspect_days(o)) | {d for (fid, d) in NAV_GLITCH_DAYS if fid == f.id} | set(stale)
     imp = NAV_IMPRECISE.get(f.id, ("",))[0]
     if not days:
         return s
+    s = s.copy()
+    idx = list(o.index)
+    for d in sorted(days):
+        if d < imp:
+            continue
+        hit = [i for i in idx if s.at[i, "date"].isoformat() == d]
+        if not hit or idx.index(hit[0]) in (0, len(idx) - 1):
+            continue
+        i = hit[0]
+        prev, nxt = idx[idx.index(i) - 1], idx[idx.index(i) + 1]
+        u0 = s.at[prev, "net_assets"] / s.at[prev, "unit_price"]
+        u1 = s.at[nxt, "net_assets"] / s.at[nxt, "unit_price"]
+        if abs(u1 / u0 - 1) > RESTORE_UNITS_TOL:
+            continue
+        if stale.get(d, ("nav",))[0] == "price":
+            published = float(s.at[i, "unit_price"])
+            restored = float(s.at[i, "net_assets"] / u0)
+            s.at[i, "unit_price"] = restored
+            PRICE_RESTORED[(f.id, d)] = (published, restored, stale[d][1])
+            continue
+        published = float(s.at[i, "net_assets"])
+        restored = float(u0 * s.at[i, "unit_price"])
+        if pd.notna(s.at[i, "net_assets_kzt"]):  # the manager's tenge figure, wrong by the same factor
+            s.at[i, "net_assets_kzt"] = s.at[i, "net_assets_kzt"] * restored / published
+        s.at[i, "net_assets"] = restored
+        NAV_RESTORED[(f.id, d)] = (published, restored)
+        if d in stale:
+            NAV_WHY[(f.id, d)] = stale[d][1]
+    return s
     s = s.copy()
     idx = list(o.index)
     for d in sorted(days):

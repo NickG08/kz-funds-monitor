@@ -410,3 +410,25 @@ def test_a_one_day_wrong_net_assets_is_restored_from_units_and_price():
         nav2[k] = price[k] * 1100
     out2 = metrics.restore_nav(BY_ID["ffin_goodwill"], s.assign(net_assets=nav2, net_assets_kzt=nav2))
     assert out2.at[i, "net_assets"] == 856_000.0 and not metrics.NAV_RESTORED
+
+
+def test_a_copied_figure_is_restored_only_when_rare_and_confirmed(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    days = pd.date_range("2024-09-01", "2024-09-30").date
+    price = [5800.0 + 3 * i for i in range(len(days))]
+    nav = [p * 150_000 for p in price]
+    i = list(days).index(date(2024, 9, 18))
+    price[i] = price[i - 1]                       # the manager did not update the price
+    s = pd.DataFrame({"date": days, "unit_price": price, "net_assets": nav, "net_assets_kzt": nav})
+    isin = BY_ID["ffin_goodwill"].isin
+    monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2024-08"}, "2026-07")})   # September: no operations
+    metrics.PRICE_RESTORED.clear()
+    out = metrics.restore_nav(BY_ID["ffin_goodwill"], s)
+    assert abs(out.at[i, "unit_price"] - (5800.0 + 3 * i)) < 1e-6
+    assert "операций с паями в 09.2024 не было" in metrics.PRICE_RESTORED[("ffin_goodwill", "2024-09-18")][2]
+    # operations that month and no copied row: no proof, left as published
+    monkeypatch.setattr(metrics, "CSD_MONTHS", {isin: ({"2024-09"}, "2026-07")})
+    metrics.PRICE_RESTORED.clear()
+    assert metrics.restore_nav(BY_ID["ffin_goodwill"], s).at[i, "unit_price"] == price[i] and not metrics.PRICE_RESTORED
