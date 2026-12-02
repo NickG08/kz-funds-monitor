@@ -1037,10 +1037,16 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
                                                 + f"число паёв накануне и на следующий день одинаково, а в этот день "
                                                 f"отличается. СЧА восстановлена: паи × цена пая этого дня = {_ru(res, 0)} {sym}"})
         for (fid, d), (pub, res, why) in sorted(PRICE_RESTORED.items()):
-            if fid == f.id:
-                out.append({"k": "fixed", "t": f"цена пая на {date.fromisoformat(d):%d.%m.%Y} на сайте УК — {_ru(pub, 5)} {sym}, точная "
-                                               f"копия цены соседнего дня: УК её не пересчитала ({why}; число паёв накануне и на "
-                                               f"следующий день одинаково). Цена исправлена: СЧА ÷ паи = {_ru(res, 5)} {sym}"})
+            if fid != f.id:
+                continue
+            head = f"цена пая на {date.fromisoformat(d):%d.%m.%Y} на сайте УК — {_ru(pub, 5)} {sym}"
+            if (fid, d) in PRICE_CONFIRMED:
+                body = (f", с ошибкой: число паёв в этот день отличается от вчерашнего и завтрашнего, которые одинаковы, "
+                        f"а ошибку именно в цене, не в СЧА, подтверждает биржа — {why}")
+            else:
+                body = (f", точная копия цены соседнего дня: УК её не пересчитала ({why}; число паёв накануне и на "
+                        f"следующий день одинаково)")
+            out.append({"k": "fixed", "t": head + body + f". Цена исправлена: СЧА ÷ паи = {_ru(res, 5)} {sym}"})
         for d in glitch_days(f.id):
             out.append({"k": "navbad", "t": NAV_GLITCH_DAYS[(f.id, d)] + ". День не показан на графике СЧА и в притоке "
                                             "денег клиентов по дням; на итоги за период не влияет"})
@@ -1322,6 +1328,13 @@ def stale_values(f: Fund, o: pd.DataFrame) -> dict[str, tuple[str, str]]:
     return out
 
 
+# Wrong unit prices confirmed by hand, where the figures alone cannot tell the price from the net assets:
+# (fund, day) -> the evidence. Restored like the copied prices (price = net assets / units).
+PRICE_CONFIRMED = {
+    ("bcc_val", "2024-01-18"): "сделки с паями на KASE (BCCI_cc) 18.01.2024 закрылись по 103,12 в прежнем номинале, "
+                               "то есть 10,312 $ — как цена после исправления, а не как опубликованная (на 0,5% ниже); "
+                               "проверено по графику KASE 02.12.2026",
+}
 # A one-day jump in units smaller than this is the managers' rounding (Standard), not a wrong figure.
 STALE_MIN_JUMP = 1e-4
 # A fund that repeats a figure more often than this does it by habit; a repeat there proves nothing.
@@ -1337,10 +1350,12 @@ def restore_nav(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
       - net assets = units x the day's price: the days the units check finds (nav_suspect_days, jumps over 1%,
         where the price lies on its neighbours' path), the ones found by hand (NAV_GLITCH_DAYS), and the days on
         which the net assets were left unchanged from a neighbouring day (stale_values);
-      - price = net assets / units: the days on which the price was left unchanged (stale_values).
+      - price = net assets / units: the days on which the price was left unchanged (stale_values) and the wrong
+        prices confirmed by hand (PRICE_CONFIRMED).
     A day whose neighbours disagree is left as it is."""
     o = s[s["net_assets"].notna() & s["unit_price"].notna()]
     stale = stale_values(f, o)
+    stale.update({d: ("price", why) for (fid, d), why in PRICE_CONFIRMED.items() if fid == f.id})
     days = set(nav_suspect_days(o)) | {d for (fid, d) in NAV_GLITCH_DAYS if fid == f.id} | set(stale)
     imp = NAV_IMPRECISE.get(f.id, ("",))[0]
     if not days:

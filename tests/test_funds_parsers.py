@@ -444,3 +444,20 @@ def test_base_rate_falls_back_to_the_site_tables_when_the_api_is_down(monkeypatc
                         lambda years: [{"date": "2026-10-27", "rate": 15.75}, {"date": "2026-09-07", "rate": 16.25}])
     df = benchmarks.base_rate(date(2024, 1, 1))
     assert list(df["rate"]) == [16.25, 15.75]
+
+
+def test_a_price_confirmed_by_hand_is_restored_from_net_assets_and_units(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    days = pd.date_range("2024-01-10", "2024-01-25").date
+    price = [10.3 + 0.001 * i for i in range(len(days))]
+    nav = [p * 3_333_716.1 for p in price]
+    i = list(days).index(date(2024, 1, 18))
+    price[i] *= 0.995                                       # published 0.5% too low, net assets right
+    s = pd.DataFrame({"date": days, "unit_price": price, "net_assets": nav, "net_assets_kzt": [v * 450 for v in nav]})
+    monkeypatch.setattr(metrics, "PRICE_CONFIRMED", {("bcc_val", "2024-01-18"): "KASE"})
+    monkeypatch.setattr(metrics, "CSD_MONTHS", {})
+    metrics.PRICE_RESTORED.clear()
+    out = metrics.restore_nav(BY_ID["bcc_val"], s)
+    assert abs(out.at[i, "unit_price"] - (10.3 + 0.001 * i)) < 1e-9
