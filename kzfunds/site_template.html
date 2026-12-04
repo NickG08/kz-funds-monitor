@@ -423,6 +423,13 @@ const CAT = {money:'Денежный рынок', bonds:'Облигации', mi
 const CAT_COLOR = {money:'var(--s1)', bonds:'var(--s3)', mixed:'var(--s4)', equity:'var(--s2)'};
 const KIND = {interval:'Интервальный', open:'Открытый', etf:'Биржевой'};
 const KIND_SHORT = {interval:'И', open:'О', etf:'Б'};
+// What each fund type means for getting the money back - the hint on the KPI buttons.
+const KIND_HINT = {
+  interval: 'Интервальный: управляющая компания выкупает паи только в окна, установленные правилами фонда (у разных фондов — от раза в месяц до двух раз в год). Между окнами пай можно продать только на бирже, если он там торгуется',
+  open: 'Открытый: управляющая компания выкупает паи в любой рабочий день',
+  etf: 'Биржевой (ETF): паи покупают и продают на бирже KASE в часы торгов; цена сделки может отличаться от стоимости пая',
+};
+const fundsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'фонд' : [2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100) ? 'фонда' : 'фондов';
 const PER = [['1m','1 мес'],['3m','3 мес'],['6m','6 мес'],['ytd','с нач. г.'],['1y','1 год'],['3y','3 года']];
 const PER_NAME = Object.fromEntries(PER);
 const SERIES_COLORS = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)'];
@@ -658,7 +665,7 @@ function renderKpis(){
   const KIND_PL = {interval:'Интервальные', open:'Открытые', etf:'Биржевые'};
   const KIND_BTN = KIND_PL;
   const kindBtns = Object.keys(KIND).map(k => { const r = kRows.filter(f => f.kind===k); const v = r.reduce((s,f) => s + (f.nav_kzt||0), 0); const sel = state.f.kind;
-    return `<button class="ct ${sel.has(k)?'sel':''} ${sel.size && !sel.has(k)?'dim':''}" data-kind="${k}" title="${KIND_PL[k]}: ${r.length} фондов, ${shareTxt(v/kNav)} СЧА"><span class="ct-n">${KIND_BTN[k]}</span><span class="ct-c num">${r.length}</span><span class="ct-p num">${shareTxt(v/kNav)}</span></button>`; }).join('');
+    return `<button class="ct ${sel.has(k)?'sel':''} ${sel.size && !sel.has(k)?'dim':''}" data-kind="${k}" title="${KIND_HINT[k]}. ${r.length} ${fundsWord(r.length)}, ${shareTxt(v/kNav)} СЧА"><span class="ct-n">${KIND_BTN[k]}</span><span class="ct-c num">${r.length}</span><span class="ct-p num">${shareTxt(v/kNav)}</span></button>`; }).join('');
   const top = ccy => rows.filter(f => groupCcy(f)===ccy && ret(f,p,'fund')).sort((a,b) => ret(b,p,'fund').c - ret(a,p,'fund').c).slice(0,3)
     .map((f,i) => `<li data-open="${f.id}" title="${esc(f.name)} · ${esc(f.manager)}"><span class="rk">${i+1}</span><span class="nm">${esc(f.name)}</span><span class="vv ${cls(ret(f,p,'fund').c)}">${pct(ret(f,p,'fund').c)}</span></li>`).join('') || '<li class="none">нет фондов под фильтр</li>';
   const catNote = state.f.cat.size ? ` · ${[...state.f.cat].map(c => CAT[c]).join(', ')}` : '';
@@ -896,7 +903,7 @@ function renderCard(f){
     <section class="fc-sec"><h3>График ${seg('ctab', [['px','Стоимость пая'],['nav','СЧА', !hasNav && !f.nav_months.length]], c.tab)}
       ${f.ccy !== 'KZT' || c.tab === 'px' ? `<span class="aside">валюта ${seg('cmode', [['fund', CCY_IN[f.ccy]],['kzt', CCY_IN[alt]]], c.mode)}</span>` : ''}</h3>
       <div class="fc-ctl">${perBtns}<span class="fc-badge num" id="fc-badge"></span><span class="grow"></span>
-        ${fxFund && c.tab==='px' && !monthly ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>${CPI.length ? `<button class="fc-chk" data-act="infl" aria-pressed="${c.infl}">инфляция</button>` : ''}` : ''}</div>
+        ${fxFund && c.tab==='px' && hasSeries ? `<span class="fc-show">Показать на графике:</span><button class="fc-chk" data-act="fx" aria-pressed="${c.fx}">влияние курса</button>${CPI.length ? `<button class="fc-chk" data-act="infl" aria-pressed="${c.infl}">инфляция</button>` : ''}` : ''}</div>
       <div id="fc-chart">${hasSeries || c.tab==='nav' ? '' : '<div class="empty">УК публикует только текущую цену пая. График появится, когда накопится история.</div>'}</div>
       <div class="fc-legend" id="fc-legend"></div><ol class="fc-events" id="fc-events" hidden></ol></section>
     <section class="fc-sec"><h3>Доходность <span class="aside">с учётом выплат</span></h3><div class="fc-tw">${retHtml}</div><div class="fc-foot">${retFoot}</div></section>
@@ -986,33 +993,60 @@ function drawMonthlyPriceTab(f){
   const r = f.ret[c.period], bv = r ? (c.mode==='kzt' ? (f.ccy==='KZT' ? r.cu : r.ck) : r.c) : null;
   badge.className = 'fc-badge num ' + cls(bv); badge.textContent = bv==null ? '' : pctS(bv) + ' за период';
   if(pts.length < 2){ box.innerHTML = '<div class="empty">За этот период у нас меньше двух цен — выберите период длиннее.</div>'; legend.innerHTML = ''; return; }
-  const conv = p => c.mode !== 'kzt' ? p.px : f.ccy === 'KZT' ? p.px / rateAtT(rc, p.t) : p.px * rateAtT(rc, p.t);
-  const p0 = conv(pts[0]); pts.forEach(p => { p.v = conv(p); p.g = p.v / p0 - 1; });
+  // as on the daily chart: gF in the fund's currency, gK in the second one, fx the rate RATE_CCY/KZT, inf prices in tenge
+  const fxOf = t => f.ccy === 'KZT' ? 1 / rateAtT(rc, t) : rateAtT(rc, t), q0 = rateAtT(rc, pts[0].t), x0 = fxOf(pts[0].t), px0 = pts[0].px;
+  pts.forEach(p => { p.rate = rateAtT(rc, p.t); p.gF = p.px / px0 - 1; p.gK = p.px * fxOf(p.t) / (px0 * x0) - 1; p.fx = p.rate / q0 - 1;
+    p.v = c.mode !== 'kzt' ? p.px : p.px * fxOf(p.t); p.g = c.mode === 'kzt' ? p.gK : p.gF; p.o = c.mode === 'kzt' ? p.gF : p.gK; });
+  const showF = c.fx, showI = c.infl && CPI.length, mainIsKzt = (f.ccy==='KZT') === (c.mode!=='kzt'), kzt = p => f.ccy==='KZT' ? p.gF : p.gK;
+  const c0 = showI ? cpiAt(pts[0].t) : null;
+  pts.forEach(p => { const v = c0 ? cpiAt(p.t) : null; p.inf = v ? v/c0 - 1 : null; });
+  const extraKzt = showI && !mainIsKzt && !showF, iPts = showI ? pts.filter(p => p.inf != null) : [];
   const n = pts.length, W = Math.max(320, box.clientWidth || 700), H = W < 600 ? 230 : 290, PL = 44, PR = W < 600 ? 66 : 118, PT = 16, PB = 26;
-  let lo = Math.min(0, ...pts.map(p => p.g)), hi = Math.max(0, ...pts.map(p => p.g)); const pad = (hi-lo)*0.08 || 0.01; lo -= pad; hi += pad;
+  const shown = [...pts.map(p => p.g), ...(showF ? pts.flatMap(p => [p.o, p.fx]) : []), ...iPts.map(p => p.inf), ...(extraKzt ? pts.map(kzt) : [])];
+  let lo = Math.min(0, ...shown), hi = Math.max(0, ...shown); const pad = (hi-lo)*0.08 || 0.01; lo -= pad; hi += pad;
   const T0 = pts[0].t, T1 = pts[n-1].t, X = t => PL + (W-PL-PR)*(t - T0)/Math.max(DAY, T1 - T0), Y = v => PT + (H-PT-PB)*(1 - (v-lo)/(hi-lo));
   let svg = `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Цена пая на конец месяца по отчётам УК и ежедневная цена">`;
   for(const t of niceTicks(lo, hi, 5)) svg += `<line class="grid" x1="${PL}" x2="${W-PR}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${PL-8}" y="${Y(t)+4}" text-anchor="end">${nf(hi-lo < 0.04 ? 1 : 0).format(t*100)}%</text>`;
   svg += `<line x1="${PL}" x2="${W-PR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line-strong)"/>`;
   const ms = pts.filter(p => p.m), step = Math.max(1, Math.ceil(ms.length / (W < 600 ? 5 : 9)));
   ms.forEach((p,i) => { if(i % step === 0) svg += `<text x="${X(p.t)}" y="${H-6}" text-anchor="middle">${p.d.slice(5,7)}.${p.d.slice(2,4)}</text>`; });
+  const line = (ps, fn) => ps.map((p,i) => (i?'L':'M') + X(p.t).toFixed(1) + ' ' + Y(fn(p)).toFixed(1)).join('');
+  if(showF){
+    const back = [...pts].reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.o).toFixed(1)).join('');
+    svg += `<path d="${line(pts, p => p.g)}${back}Z" fill="var(--s2)" opacity=".12"/><path d="${line(pts, p => p.fx)}" fill="none" stroke="var(--s2)" stroke-width="1.5" stroke-dasharray="2 3"/><path d="${line(pts, p => p.o)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-linejoin="round"/>`;
+  }
+  if(extraKzt) svg += `<path d="${line(pts, kzt)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-linejoin="round"/>`;
+  if(iPts.length > 1) svg += `<path d="${line(iPts, p => p.inf)}" fill="none" stroke="var(--s5)" stroke-width="2" stroke-dasharray="6 3"/>`;
   for(let i = 1; i < n; i++){ const a = pts[i-1], b = pts[i];
     svg += `<line x1="${X(a.t)}" y1="${Y(a.g)}" x2="${X(b.t)}" y2="${Y(b.g)}" stroke="var(--accent)" stroke-width="2" ${a.m || b.m ? 'stroke-dasharray="4 3"' : ''}/>`; }
   for(const p of pts) svg += `<circle cx="${X(p.t)}" cy="${Y(p.g)}" r="${p.m ? 3.5 : 2.5}" fill="${p.m ? 'var(--surface)' : 'var(--accent)'}" stroke="var(--accent)" stroke-width="1.75"/>`;
-  svg += `<text class="lbl" x="${W-PR+6}" y="${Y(pts[n-1].g)+4}" style="fill:var(--accent)"><tspan>${pctS(pts[n-1].g,1)}</tspan>${W < 600 ? '' : `<tspan dx="5" style="font-weight:400">фонд ${c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy]}</tspan>`}</text>`;
+  // direct labels at the line ends, nudged apart (as on the daily chart)
+  const z = pts[n-1], L = [{v:z.g, c:'--accent', t:'фонд ' + (c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy])}];
+  if(showF) L.push({v:z.o, c:'--s2', t:'фонд ' + (c.mode==='kzt' ? CCY_IN[f.ccy] : CCY_IN[alt])}, {v:z.fx, c:'--s2', t:'курс'});
+  if(extraKzt) L.push({v:kzt(z), c:'--s2', t:'фонд в ₸'});
+  if(iPts.length) L.push({v:iPts.at(-1).inf, c:'--s5', t:'инфляция'});
+  L.forEach(l => l.y = Y(l.v)); L.sort((a,b) => a.y - b.y); for(let i = 1; i < L.length; i++) if(L[i].y - L[i-1].y < 13) L[i].y = L[i-1].y + 13;
+  for(const l of L) svg += `<text class="lbl" x="${W-PR+6}" y="${l.y+4}" style="fill:var(${l.c})"><tspan>${pctS(l.v,1)}</tspan>${W < 600 ? '' : `<tspan dx="5" style="font-weight:400">${l.t}</tspan>`}</text>`;
   svg += `<line id="fc-hx" y1="${PT}" y2="${H-PB}" stroke="var(--line-strong)" visibility="hidden"/><circle id="fc-hd" r="4" fill="var(--accent)" visibility="hidden"/><rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent"/></svg>`;
   box.innerHTML = svg;
-  const firstDay = (s.dp||[])[0]?.[0], sw = dash => `<svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--accent)" stroke-width="2" ${dash ? 'stroke-dasharray="4 3"' : ''}/></svg>`;
+  const firstDay = (s.dp||[])[0]?.[0], sw = (dash, col='--accent', w=2) => `<svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(${col})" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash===true ? '4 3' : dash}"` : ''}/></svg>`;
   legend.innerHTML = `<span>${sw(true)}цена на конец месяца, отчёты УК (СЧА ÷ паи)</span>`
     + (firstDay ? `<span>${sw(false)}ежедневная цена с сайта УК, с ${dmy(firstDay)}</span>` : '')
     + `<span>рост с ${dmy(pts[0].d)}${pts[0].t > from + 4*DAY ? ' (цен раньше нет)' : ''}</span>`
+    + (showF ? `<span>${sw(false,'--s2')}фонд ${c.mode==='kzt' ? CCY_IN[f.ccy] : CCY_IN[alt]}</span><span>${sw('2 3','--s2',1.5)}курс ${rc}/KZT</span>` : '')
+    + (iPts.length ? `<span>${sw('6 3','--s5')}инфляция в ₸ по ${dmy(isoT(CPI[CPI.length-1][0]))} — сравнивайте с фондом в ₸</span>` + (extraKzt ? `<span>${sw(false,'--s2')}фонд в ₸</span>` : '') : (showI ? '<span>за этот период данных об инфляции нет</span>' : ''))
     + (bv==null ? `<span>доходность за период не считаем: у начала периода нет цены (правило таблицы)</span>` : '');
   const sign = c.mode==='kzt' ? CCY_SIGN[alt] : CCY_SIGN[f.ccy];
   hover(box.querySelector('svg'), W, PL, PR, n, i => { const p = pts[i];
     const row = (k, v, cc='') => `<div class="r"><span>${k}</span><b class="${cc}">${v}</b></div>`;
     return {html: `<div class="td">${dmy(p.d)}</div>` + row('цена пая', `${price(p.v)} ${sign}`)
       + row('источник', p.m ? 'отчёт УК, конец месяца' : 'сайт УК')
-      + `<div class="h">изменение с ${dmy(pts[0].d)}</div>` + row(`фонд ${c.mode==='kzt' ? CCY_IN[alt] : CCY_IN[f.ccy]}`, pctS(p.g), cls(p.g)), y: Y(p.g), x: X(p.t)}; },
+      + row(`курс ${rc}/KZT`, `${nf(2).format(p.rate)} ₸`)
+      + `<div class="h">изменение с ${dmy(pts[0].d)}</div>`
+      + (showF || c.mode==='kzt' ? row(`фонд ${CCY_IN[f.ccy]}`, pctS(p.gF), cls(p.gF)) + row(`курс ${rc}/KZT`, pctS(p.fx), cls(p.fx)) + `<div class="r sum"><span>фонд ${CCY_IN[alt]}</span><b class="${cls(p.gK)}">${pctS(p.gK)}</b></div>`
+                                 : row(`фонд ${CCY_IN[f.ccy]}`, pctS(p.g), cls(p.g)))
+      + (extraKzt ? row('фонд в ₸', pctS(kzt(p)), cls(kzt(p))) : '')
+      + (showI && p.inf != null ? row('инфляция в ₸', pctS(p.inf), '') : ''), y: Y(p.g), x: X(p.t)}; },
     pts.map(p => X(p.t)));
 }
 
