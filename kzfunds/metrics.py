@@ -375,6 +375,16 @@ JUMP_CAUSES = {
 # Dated events found by research that the jump detector does not catch (moves
 # under its threshold) or that stay a question: (short, text, issue).
 FUND_EVENTS = {
+    # KASE listings of BCC Invest's funds (KASE news) and Wardat's change of nominal (BCC Invest notice of 06.03.2026)
+    ("bcc_kasx", "2026-04-09"): ("включение в список KASE", "Биржевой фонд включён в список KASE.", False),
+    ("bcc_mbm", "2026-04-09"): ("включение в список KASE", "Биржевой фонд включён в список KASE.", False),
+    ("bcc_euro", "2026-04-09"): ("включение в список KASE", "Фонд включён в список KASE; торги паями — с 01.10.2026.", False),
+    ("bcc_wardat", "2025-03-27"): ("начало торгов на KASE", "Начались торги паями фонда на KASE.", False),
+    ("bcc_wardat", "2026-04-06"): (
+        "смена номинала",
+        "Номинал пая изменён со 100 $ на 1 $ — новая редакция правил в силе с 06.04.2026 (уведомление BCC Invest от "
+        "06.03.2026; торги на KASE приостанавливались с 01 по 08.04.2026). Цены пая до этой даты в истории разделены "
+        "на 100.", False),
     # Changes of fund rules. Centras: the manager's own effective date. Freedom: date of the KASE notice
     # (the manager's site is not reachable from here), effective date still to be checked.
     ("forte_tabys", "2024-06-10"): (
@@ -680,14 +690,6 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
     return _csd_check(f, sorted(out, key=lambda r: r["d"]))
 
 
-# Why a fund has little history, beyond the manager publishing only today's price (KASE news).
-NOHIST_WHY = {
-    "bcc_kasx": "биржевой фонд включён в список KASE 09.04.2026",
-    "bcc_mbm": "биржевой фонд включён в список KASE 09.04.2026",
-    "bcc_euro": "фонд включён в список KASE 09.04.2026, торги паями — с 01.10.2026",
-    "bcc_wardat": "паи торгуются на KASE с 27.03.2025; номинал пая изменён со 100 $ на 1 $ — новая редакция правил в силе "
-                  "с 06.04.2026 (уведомление BCC Invest от 06.03.2026; торги на KASE приостанавливались с 01 по 08.04.2026)",
-}
 # A broken row in the source counts on the site only this recent.
 BROKEN_RECENT_DAYS = 30
 # Thresholds of the National Bank structure checks.
@@ -977,13 +979,13 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
     pts = report_prices(f.id)
     if pts:
         first, last = min(pts), max(pts)
-        t = (f"цены пая на конец месяца из ежемесячных отчётов УК (СЧА ÷ паи в обращении, сверено с ценой пая в отчёте"
-             f"): {len(pts)} мес., с {date.fromisoformat(first) - timedelta(days=1):%d.%m.%Y} "
-             f"по {date.fromisoformat(last) - timedelta(days=1):%d.%m.%Y}; по ним считаются доходности, начало "
-             f"которых приходится на конец месяца (с начала года, календарные годы), пока ежедневной истории нет")
-        if f.id in UNIT_SPLITS:
-            d, k = UNIT_SPLITS[f.id]
-            t += f"; номинал пая изменён с {date.fromisoformat(d):%d.%m.%Y}: цены до этой даты разделены на {k}"
+        daily = (f", монитор сохраняет её каждый день с {cov_row['first']:%d.%m.%Y}"
+                 if history_points and pd.notna(cov_row.get("first")) else "")
+        t = (f"УК публикует на сайте только текущую цену пая{daily}. История — цены пая на конец месяца из ежемесячных "
+             f"отчётов УК (СЧА ÷ паи в обращении, сверено с ценой пая в отчёте): {len(pts)} мес., с "
+             f"{date.fromisoformat(first) - timedelta(days=1):%d.%m.%Y} по "
+             f"{date.fromisoformat(last) - timedelta(days=1):%d.%m.%Y}; по ним считаются доходности, начало которых "
+             f"приходится на конец месяца (с начала года, календарные годы), пока ежедневная история короче периода")
         if f.id in AUDIT_PRICES:
             src, vals = AUDIT_PRICES[f.id]
             t += "; в " + src + " цена пая другая: " + ", ".join(
@@ -1036,9 +1038,8 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         out.append({"k": "nonav", "t": ("УК не публикует ежедневную СЧА: берём СЧА на конец месяца из ежемесячных "
                                         "отчётов УК, а с 2026 года — из данных Нацбанка") if f.id in UK_REPORTS
                     else "УК не публикует СЧА: берём месячные данные Нацбанка"})
-    if history_points < 30:
-        why = NOHIST_WHY.get(f.id, "")
-        out.append({"k": "nohist", "t": (why + "; " if why else "") + "УК публикует на сайте только текущую цену пая — "
+    if history_points < 30 and not report_prices(f.id):
+        out.append({"k": "nohist", "t": "УК публикует на сайте только текущую цену пая — "
                                         "монитор сохраняет её каждый день" + (f", история копится с {cov_row['first']:%d.%m.%Y}" if pd.notna(cov_row.get("first")) else "")})
     if s is not None:
         imp = NAV_IMPRECISE.get(f.id)
