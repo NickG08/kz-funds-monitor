@@ -62,10 +62,18 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
     except Exception as e:
         logger.error("NBRK rates failed: %s", e)
 
-    try:  # the API, or the site's tables when the API is down
+    try:  # the API, or the site's tables and press releases when the API is down; merged with the held ones
         br = benchmarks.base_rate(clean.window_start())
-        db.replace("base_rate", br.astype({"date": str}))
-        logger.info("Base rate: %d decisions", len(br))
+        held = db.read("base_rate")
+        merged = benchmarks.merge_decisions(held, br.astype({"date": str}))
+        lost = sorted(set(held["date"].astype(str)) - set(merged["date"])) if not held.empty else []
+        if lost:
+            logger.info("Base rate: provisional dates replaced by official ones: %s", ", ".join(lost))
+        db.replace("base_rate", merged)
+        provisional = merged.loc[merged["source"] == "release", "date"].tolist()
+        logger.info("Base rate: %d decisions read, %d held, last %s %.2f%%%s", len(br), len(merged),
+                    merged["date"].iloc[-1], merged["rate"].iloc[-1],
+                    f"; dated from press releases: {', '.join(provisional)}" if provisional else "")
     except Exception as e:
         logger.error("Base rate failed: %s", e)
     try:  # consumer prices, monthly, from the statistics bureau (inflation over any period)

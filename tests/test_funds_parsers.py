@@ -6,6 +6,7 @@ import json
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from kzfunds import clean
 from kzfunds.sources import alatau, bcc, dataplot, forte, freedom, nationalbank
@@ -442,8 +443,79 @@ def test_base_rate_falls_back_to_the_site_tables_when_the_api_is_down(monkeypatc
     monkeypatch.setattr(benchmarks.http, "get", down)
     monkeypatch.setattr(benchmarks, "_site_decisions",
                         lambda years: [{"date": "2026-10-27", "rate": 15.75}, {"date": "2026-09-07", "rate": 16.25}])
+    monkeypatch.setattr(benchmarks, "_release_decisions", lambda years: [])
     df = benchmarks.base_rate(date(2024, 1, 1))
     assert list(df["rate"]) == [16.25, 15.75]
+
+
+def test_base_rate_takes_a_year_without_a_table_and_newer_decisions_from_the_press_releases(monkeypatch):
+    """04.12.2026: the API down, the 2026 table emptied, the day's decision only in a press release."""
+    from kzfunds.sources import benchmarks
+
+    def down(*a, **k):
+        raise ConnectionError("reset")
+    monkeypatch.setattr(benchmarks.http, "get", down)
+    monkeypatch.setattr(benchmarks, "_site_decisions", lambda years: [{"date": "2025-12-01", "rate": 18.0}])
+    asked = []
+    def releases(years):
+        asked.extend(years)
+        return [{"date": "2025-12-01", "rate": 18.0, "source": "release"},
+                {"date": "2026-10-27", "rate": 15.75, "source": "release"},
+                {"date": "2026-12-07", "rate": 15.75, "source": "release"}]
+    monkeypatch.setattr(benchmarks, "_release_decisions", releases)
+    monkeypatch.setattr(benchmarks, "date", type("D", (date,), {"today": staticmethod(lambda: date(2026, 12, 4))}))
+    df = benchmarks.base_rate(date(2024, 1, 1))
+    assert 2026 in asked
+    assert [str(d) for d in df["date"]] == ["2025-12-01", "2026-10-27", "2026-12-07"]
+    assert list(df["source"]) == ["table", "release", "release"]
+
+
+def test_the_decisions_table_parses_dates_written_with_a_space():
+    from kzfunds.sources import benchmarks
+
+    html = ("<tr><th>Дата</th></tr><tr><td>10.03.2022</td><td>13,50</td><td>12,50 - 14,50</td></tr>"
+            "<tr><td>26.04 .2022</td><td>14,00</td><td>13,00 - 15,00</td></tr>")
+    assert benchmarks.parse_decisions_table(html) == [{"date": "2022-03-10", "rate": 13.5},
+                                                      {"date": "2022-04-26", "rate": 14.0}]
+
+
+def test_base_rate_press_releases_list():
+    from kzfunds.sources import benchmarks
+
+    html = """<div class="posts__item"><h3 class="posts__title"><a href="/ru/news/press-relizy/20925" >О сохранении
+    базовой ставки на уровне 15,75% по итогам прогнозного раунда</a></h3><div class="posts__meta">04.12.2026</div></div>
+    <div class="posts__item"><h3 class="posts__title"><a href="/ru/news/press-relizy/20679">О решениях по базовой ставке
+    в 2027 году</a></h3>23.11.2026</div>
+    <div class="posts__item"><h3 class="posts__title"><a href="/ru/news/press-relizy/19652">О снижении базовой ставки до
+    17,00%</a></h3>05.06.2026</div>"""
+    assert benchmarks.parse_release_list(html) == [
+        {"announced": "2026-12-04", "rate": 15.75, "url": "/ru/news/press-relizy/20925"},
+        {"announced": "2026-06-05", "rate": 17.0, "url": "/ru/news/press-relizy/19652"}]
+
+
+@pytest.mark.parametrize("announced, effective", [
+    ("2026-07-24", "2026-07-27"), ("2026-09-04", "2026-09-07"),   # Friday -> Monday (the 2026 table)
+    ("2026-10-23", "2026-10-27"),                                 # Republic Day on Sunday 25.10 -> Monday off
+    ("2025-03-07", "2025-03-11"),                                 # 8 March on Saturday -> Monday off
+    ("2026-03-06", "2026-03-10"), ("2024-11-29", "2024-12-02"), ("2022-12-05", "2022-12-06")])
+def test_a_press_release_decision_takes_effect_the_next_working_day(announced, effective):
+    from kzfunds.sources import benchmarks
+
+    assert benchmarks.release_effective_date(date.fromisoformat(announced)).isoformat() == effective
+
+
+def test_merging_base_rate_decisions_never_loses_a_held_one():
+    from kzfunds.sources import benchmarks
+
+    held = pd.DataFrame({"date": ["2025-12-01", "2026-07-27", "2026-12-07"], "rate": [18.0, 16.75, 15.75],
+                         "source": ["table", "table", "release"]})
+    new = pd.DataFrame({"date": ["2025-12-01", "2026-12-08"], "rate": [18.0, 15.75], "source": ["table", "table"]})
+    df = benchmarks.merge_decisions(held, new)
+    # the 2026 table went missing: 27.07 kept; the table's 08.12 replaces the release's provisional 07.12
+    assert list(df["date"]) == ["2025-12-01", "2026-07-27", "2026-12-08"]
+    assert list(df["source"]) == ["table", "table", "table"]
+    # a held table without the source column (made before it was added)
+    assert list(benchmarks.merge_decisions(held[["date", "rate"]], new)["date"])[-1] == "2026-12-08"
 
 
 def test_a_price_confirmed_by_hand_is_restored_from_net_assets_and_units(monkeypatch):
