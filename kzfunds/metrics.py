@@ -622,6 +622,162 @@ def _csd_check(f: Fund, recs: list[dict]) -> list[dict]:
     return out
 
 
+def report_rows(fund_id: str) -> pd.DataFrame:
+    """The managers' report rows (uk_reports.report_row): kzfunds/uk_report_rows.csv, read 07.12.2026, and the
+    table the report loader adds to; the file wins for a month both hold."""
+    parts = []
+    path = Path(__file__).with_name("uk_report_rows.csv")
+    if path.exists():
+        parts.append(pd.read_csv(path, comment="#"))
+    auto = db.read("uk_report_rows")
+    if not auto.empty:
+        parts.append(auto)
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts, ignore_index=True)
+    df = df[df["fund_id"] == fund_id].astype({"report_date": str})
+    return df.drop_duplicates("report_date").sort_values("report_date").reset_index(drop=True)
+
+
+REPORT_PRICE_TOL = 0.006   # the value is printed to the tiyn
+REPORT_YIELD_TOL = 0.015   # percentage points; printed to hundredths
+# Beyond these a disagreement is a data issue; below, it is listed in the note (Freedom's yield a few hundredths of a
+# point off ours in 12.2024-03.2025 with the same month-end values: the base a year before differs - 29.02 against
+# 28.02, or the day the manager's value of 30.11.2023 is from)
+REPORT_PRICE_ISSUE = 5e-4  # relative
+REPORT_YIELD_ISSUE = 0.3   # percentage points
+
+
+def report_rows_check(ctx: "Context", f: Fund, s: pd.DataFrame) -> list[dict]:
+    """The unit's value at the month end, the yield over 12 months and the units in circulation as the manager's
+    monthly report prints them, against our daily data. Freedom Finance: the value in tenge (a dollar fund's at the
+    NBRK rate); the yield «в % годовых за последние двенадцать месяцев» = (value at the month end / value at the same
+    month's end a year before - 1) x 365 / days between them, payouts not counted - so a year with 29.02.2024 in it
+    gives 365/366 of the change (GoodWill 30.11.2024: 15,45% x 365/366 = 15,41%, as printed). A report that
+    disagrees is explained when it can be: its value does not equal its own net assets / units (the printed value is
+    wrong), the value of the day before, a row repeated from the month before. Returns an information note with the
+    result, and a data issue for any disagreement left unexplained."""
+    rr = report_rows(f.id)
+    if rr.empty or s is None or s.empty:
+        return []
+    px = s.set_index("date")["unit_price"].sort_index()
+    nav = s.set_index("date")["net_assets"].sort_index()
+    rep_nav = db.read("uk_reports")
+    rep_nav = ({} if rep_nav.empty else
+               {str(d)[:10]: float(v) for fid, d, v in zip(rep_nav["fund_id"], rep_nav["report_date"],
+                                                         rep_nav["net_assets_kzt"]) if fid == f.id})
+
+    def kzt(d):
+        x = px[px.index <= d]
+        if x.empty:
+            return None, None
+        rate = rate_on(ctx, f.currency, x.index[-1]) if f.currency != "KZT" else 1.0
+        return x.index[-1], float(x.iloc[-1]) * rate if rate else None
+
+    good, explained, minor, unexplained, prev = 0, [], [], [], None
+    for r in rr.itertuples():
+        rd = date.fromisoformat(r.report_date)
+        me = rd - timedelta(days=1)
+        day, ours = kzt(me)
+        if ours is None:
+            prev = r
+            continue
+        why = []
+        if abs(ours - r.price_end) > REPORT_PRICE_TOL:
+            _, before = kzt(day - timedelta(days=1))
+            own = rep_nav.get(r.report_date, 0) / r.units if r.units else 0
+            if own and abs(own - ours) <= REPORT_PRICE_TOL and abs(own - r.price_end) > REPORT_PRICE_TOL:
+                explained.append(f"на {me:%d.%m.%Y} в отчёте цена {_ru(r.price_end, 2)}, а его же СЧА ÷ паи = "
+                                 f"{_ru(own, 2)}, как у нас")
+            elif prev is not None and (prev.price_end, prev.yield_pct) == (r.price_end, r.yield_pct):
+                explained.append(f"отчёт на {rd:%d.%m.%Y} повторяет предыдущий месяц")
+            elif before is not None and abs(before - r.price_end) <= REPORT_PRICE_TOL:
+                explained.append(f"на {me:%d.%m.%Y} в отчёте цена предыдущего дня ({_ru(r.price_end, 2)} вместо "
+                                 f"{_ru(ours, 2)})")
+            else:
+                t = f"на {me:%d.%m.%Y} цена пая {_ru(r.price_end, 2)}, у нас {_ru(ours, 2)}"
+                (unexplained if abs(r.price_end / ours - 1) > REPORT_PRICE_ISSUE else minor).append(t)
+            prev = r
+            continue
+        back = (pd.Timestamp(me.year - 1, me.month, 1) + pd.offsets.MonthEnd(0)).date()  # that month's end a year before
+        d0, p0 = kzt(back)
+        if p0 and d0 is not None and (back - d0).days <= 3:
+            days = (me - back).days
+            y = (ours / p0 - 1) * 100 * 365 / days
+            if abs(y - r.yield_pct) > REPORT_YIELD_TOL:
+                base_rep = rr[rr["report_date"] == (back + timedelta(days=1)).isoformat()]
+                y_own = ((ours / float(base_rep["price_end"].iloc[0]) - 1) * 100 * 365 / days
+                         if len(base_rep) else None)
+                if y_own is not None and abs(y_own - r.yield_pct) <= REPORT_YIELD_TOL:
+                    explained.append(f"на {me:%d.%m.%Y} доходность УК {_ru(r.yield_pct, 2)}% посчитана от цены из её "
+                                     f"отчёта на {back:%d.%m.%Y} ({_ru(float(base_rep['price_end'].iloc[0]), 2)}), у нас "
+                                     f"{_ru(y, 2)}%")
+                else:
+                    t = (f"на {me:%d.%m.%Y} доходность за 12 месяцев {_ru(r.yield_pct, 2)}% против нашей {_ru(y, 2)}%"
+                         + ("" if len(base_rep) else f" (отчёт УК на {back + timedelta(days=1):%d.%m.%Y} не "
+                                                     f"опубликован, её базу проверить нечем)"))
+                    if abs(y - r.yield_pct) > REPORT_YIELD_ISSUE:
+                        why.append(t.split(" ", 2)[2])
+                    else:
+                        minor.append(t)
+        n = nav[nav.index <= me]
+        if not n.empty and n.index[-1] == day and pd.notna(n.iloc[-1]):
+            units = float(n.iloc[-1]) / float(px[day])
+            if abs(units / r.units - 1) > 1e-4:
+                why.append(f"паёв {_ru(r.units, 2)}, у нас {_ru(units, 2)}")
+        if why:
+            unexplained.append(f"отчёт на {rd:%d.%m.%Y}: " + ", ".join(why))
+        elif not any(x.startswith(f"на {me:%d.%m.%Y}") for x in minor + explained):
+            good += 1
+        prev = r
+    first, last = rr["report_date"].iloc[0], rr["report_date"].iloc[-1]
+    n = len(rr)
+    word = "отчёт" if n % 10 == 1 and n % 100 != 11 else "отчёта" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "отчётов"
+    span = f"{n} {word} на {date.fromisoformat(first):%m.%Y}–{date.fromisoformat(last):%m.%Y}"
+    t = (f"сверено с ежемесячными отчётами УК ({span}): цена пая на конец месяца, доходность за 12 месяцев и число "
+         f"паёв совпадают с нашими данными в {good} из них")
+    if explained:
+        t += "; расхождения — ошибки отчётов: " + "; ".join(explained)
+    if minor:
+        t += "; не объяснено: " + "; ".join(minor)
+    out = [{"k": "ukcheck", "t": t}]
+    out += [{"k": "ukrow", "t": u} for u in unexplained]
+    return out
+
+
+def csd_units_check(f: Fund, redeem: list[dict]) -> list[dict]:
+    """The units we count as redeemed in a month against the Central Depository's units placed and redeemed that
+    month (CSD_UNITS; before a change of nominal in the old units, see RENOMINAL). The depository adds placements
+    to redemptions, so its count may be larger (Halyk «Облигации в $» 07.2025: 969 335 redeemed and about 20 000
+    placed, 990 000 at the depository); ours larger than its count is an error of ours. Within the tolerance (the
+    depository's whole units, the 2-decimal prices of BCC «Разумный баланс») the row is marked as confirmed.
+    Returns the data issues for the card."""
+    csd = CSD_UNITS.get(f.isin)
+    if not csd:
+        return []
+    last = CSD_MONTHS[f.isin][1]
+    ren = RENOMINAL.get(f.id)
+    by: dict[str, list[dict]] = {}
+    for r in redeem:
+        by.setdefault(r["d"][:7], []).append(r)
+    out = []
+    for m, rs in sorted(by.items()):
+        if m > last or m not in csd or (ren and m == ren[0][:7]):
+            continue
+        k = ren[1] if ren and m < ren[0][:7] else 1
+        theirs, ours = float(csd[m]) * k, sum(r["units"] for r in rs)
+        tol = max(k, 0.01 * theirs)
+        if ours > theirs + tol:
+            out.append({"k": "csd", "t": f"выкупы {m[5:]}.{m[:4]}: у нас {_num_ru(ours, 2)} паёв, а по статистике "
+                                         f"Центрального депозитария за месяц всего {_num_ru(theirs)} паёв размещено "
+                                         f"и выкуплено"})
+        elif abs(ours - theirs) <= tol:
+            for r in rs:
+                if "статистикой ЦД" in r["src"] and "число паёв" not in r["src"]:
+                    r["src"] = r["src"].replace("месяц подтверждён статистикой ЦД", "число паёв подтверждено статистикой ЦД")
+    return out
+
+
 def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
     """Redemptions of a fund with daily net assets, by the rules' windows; suspect days left out."""
     rules = WINDOW_RULES.get(f.id)
@@ -790,7 +946,7 @@ def with_ref_prices(ctx: Context, f: Fund, s: pd.DataFrame) -> pd.DataFrame:
 
 
 # Flags that explain the data rather than question it.
-INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx", "navfix")
+INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx", "navfix", "ukcheck")
 
 
 def events(f: Fund, divs: list[dict]) -> list[dict]:
@@ -1283,6 +1439,7 @@ def build() -> dict:
                     "t": f"Выкуп паёв в окне {r['when']}: {_num_ru(du, 2)} паёв ({_num_ru(100 * r['share'], 1)}% фонда), "
                          f"ушло около {_num_ru(r['flow'])} {ccy}"})
             rows[-1]["redeem"].sort(key=lambda x: x["d"]); rows[-1]["events"].sort(key=lambda x: x["d"])
+        rows[-1]["flags"] += csd_units_check(f, rows[-1]["redeem"]) + report_rows_check(ctx, f, s)
         if len(s) >= 2:
             daily = s.set_index(pd.to_datetime(s["date"]))["unit_price"].asfreq("D").ffill()
             series[f.id] = {"s": daily.index[0].date().isoformat(), "p": [float(f"{v:.6g}") for v in daily.values],

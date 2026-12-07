@@ -433,7 +433,7 @@ const fundsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'фонд' : [2,3,4].inc
 const PER = [['1m','1 мес'],['3m','3 мес'],['6m','6 мес'],['ytd','с нач. г.'],['1y','1 год'],['3y','3 года']];
 const PER_NAME = Object.fromEntries(PER);
 const SERIES_COLORS = ['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)'];
-const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], navfix:['СЧА исправлена','info'], coarse:['УК округляет цену','warn'], round:['круглая цена','warn'], retnote:['≠ УК','info'], navbad:['неточная СЧА','warn']};
+const FLAG_INFO = {stale:['устарело','warn'], jump:['скачок','warn'], broken:['битая строка','info'], nb:['≠ НБ','crit'], nonav:['СЧА из НБ','info'], nohist:['нет истории','info'], nodiv:['без выплат','warn'], ukdiff:['расхождение в отчётах УК','warn'], nopay:['выплат не было','info'], norule:['выплаты не предусмотрены','info'], event:['событие','info'], otherinc:['прочие доходы','warn'], other:['прочие активы','warn'], lev:['плечо','info'], fundnote:['о фонде','info'], fixed:['цена исправлена','info'], refpx:['цены из отчётов УК','info'], navfix:['СЧА исправлена','info'], coarse:['УК округляет цену','warn'], round:['круглая цена','warn'], retnote:['≠ УК','info'], csd:['≠ ЦД','warn'], ukcheck:['сверка с отчётами УК','info'], ukrow:['≠ отчёт УК','warn'], navbad:['неточная СЧА','warn']};
 
 const state = {
   period:'1y', mode:'fund',
@@ -624,7 +624,7 @@ function chipGroup(label, key, values, name=v=>v, sw=null){
   return `<div class="fgroup"><span class="fl">${label}</span><div class="chiprow">${values.map(v => `<button class="chip ${state.f[key].has(v)?'on':''}" data-f="${key}" data-v="${esc(v)}">${sw ? `<span class="sw" style="background:${sw(v)}"></span>` : ''}${esc(name(v))}</button>`).join('')}</div></div>`;
 }
 // Notes that are information only (net assets from the National Bank, no payouts) are not issues.
-const INFO_FLAGS = ['nonav','nopay','norule','event','lev','fundnote','fixed','refpx','navfix'];
+const INFO_FLAGS = ['nonav','nopay','norule','event','lev','fundnote','fixed','refpx','navfix','ukcheck'];
 const issues = f => f.flags.filter(x => !INFO_FLAGS.includes(x.k));
 const hasIssues = f => issues(f).length > 0;
 // Manager buttons: how many funds of each pass the other filters (KPI currency, category, type, search);

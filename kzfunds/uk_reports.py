@@ -320,6 +320,32 @@ def units_row(text: str, nav_kzt: float) -> dict | None:
     return None
 
 
+def report_row(text: str) -> dict | None:
+    """The regulator's form's row «Количество паев | Расчетная стоимость пая на начало | на конец | Доходность пая, %»
+    as printed: units, the value at the start and at the end of the period, the yield. Freedom Finance prints the
+    start as the month before's end and the yield as the change of the value over 12 months (checked on 68 reports,
+    12.2023-11.2026); other managers differ, so the numbers are stored as printed and metrics.report_rows_check
+    decides how to read them."""
+    lines = text.replace("\u00a0", " ").splitlines()
+    head = next((i for i, ln in enumerate(lines) if re.search(r"Количество\s+паев|Айналыстағы\s+пай", ln)), None)
+    if head is None:
+        return None
+    for ln in lines[head:head + 30]:
+        if re.search(r"пайщик|пайшы", ln, re.I):
+            break
+        toks = [x for x in re.split(r"\s{2,}", ln.strip()) if re.fullmatch(r"-?\d[\d ,.]*", x)]
+        if len(toks) < 4 or re.fullmatch(r"(\d\s+)*\d", " ".join(toks)):
+            continue
+        vals = []
+        for t in toks[:4]:
+            r = _readings(t.lstrip("-"))
+            if not r:
+                return None
+            vals.append(-r[0][0] if t.startswith("-") else r[0][0])
+        return dict(zip(("units", "price_start", "price_end", "yield_pct"), vals))
+    return None
+
+
 def read(kind: str, pdf: str) -> dict:
     """The report's figures. {'checked': True, 'method': ...} when the report checks itself."""
     text = pdf_text(pdf)
@@ -457,7 +483,7 @@ def discover(fund_id: str) -> list[Report]:
 def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
     """New monthly reports of the funds, checked; appended to the table uk_reports. Returns what was added."""
     fetched_at = fetched_at or db.now()
-    rows, failed, units = [], [], []
+    rows, failed, units, report_rows = [], [], [], []
     skip = recently_failed()
     ctx = None  # metrics context for the units check, loaded when first needed
     for fid in fund_ids or FUNDS:
@@ -521,6 +547,11 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
                 failed.append({"fund_id": fid, "report_date": d, "source": r.url, "method": res.get("method"),
                                "fetched_at": fetched_at})
                 continue
+            if kind == "freedom" and res.get("text"):
+                rr = report_row(res["text"])
+                if rr:
+                    report_rows.append({"fund_id": fid, "report_date": d, **rr, "source": r.url,
+                                        "fetched_at": fetched_at})
             if kind == "bcc" and res.get("text"):
                 ur = units_row(res["text"], res["nav_end"])
                 if ur:
@@ -541,4 +572,6 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
         db.append("uk_reports_failed", pd.DataFrame(failed))
     if units:  # BCC: the unit's value at the month end (net assets / units), see units_row
         db.append("uk_units", pd.DataFrame(units))
+    if report_rows:  # Freedom: the units / value / yield row, checked against the daily prices (metrics)
+        db.append("uk_report_rows", pd.DataFrame(report_rows))
     return out

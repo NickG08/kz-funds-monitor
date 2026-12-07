@@ -570,3 +570,62 @@ def test_kazakhstan_calendar_neighbours_and_range():
     assert kz_calendar.next_working_day(date(2025, 6, 5)) == date(2025, 6, 9)    # Kurban ait, then the weekend
     with pytest.raises(ValueError):
         kz_calendar.is_working_day(date(2028, 1, 3))
+
+
+def test_redeemed_units_are_checked_against_the_depository(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    f = BY_ID["forte_tabys"]
+    monkeypatch.setitem(metrics.CSD_UNITS, f.isin, {"2025-01": 100, "2025-07": 10, "2025-10": 5})
+    monkeypatch.setitem(metrics.CSD_MONTHS, f.isin, ({"2025-01", "2025-07", "2025-10"}, "2025-12"))
+    src = "ежедневные данные УК; месяц подтверждён статистикой ЦД"
+    red = [{"d": "2025-01-27", "units": 99.67, "src": src}, {"d": "2025-07-25", "units": 10.23, "src": src},
+           {"d": "2025-10-27", "units": 40.0, "src": src}, {"d": "2026-01-26", "units": 3.0, "src": src}]
+    issues = metrics.csd_units_check(f, red)
+    assert [r["src"].endswith("число паёв подтверждено статистикой ЦД") for r in red] == [True, True, False, False]
+    assert len(issues) == 1 and issues[0]["k"] == "csd" and "10.2025" in issues[0]["t"]
+
+
+def test_the_report_row_and_its_check_against_daily_prices(monkeypatch):
+    from kzfunds import metrics, uk_reports
+    from kzfunds.funds import BY_ID
+
+    text = ("Количество паев   Расчетная стоимость пая\n"
+            "  1          2          3          4\n"
+            "  146 744,74579     6 334,68     6 442,45     14,68\n")
+    assert uk_reports.report_row(text) == {"units": 146744.74579, "price_start": 6334.68, "price_end": 6442.45,
+                                           "yield_pct": 14.68}
+    days = pd.date_range("2025-10-25", "2026-11-02").date
+    px = {d: 5600.0 for d in days}
+    px[date(2025, 10, 31)] = 5617.77
+    px[date(2026, 10, 30)] = 6400.00
+    px[date(2026, 10, 31)] = 6442.45
+    s = pd.DataFrame({"date": days, "unit_price": [px[d] for d in days],
+                      "net_assets": [px[d] * 146744.74579 for d in days]})
+    rows = pd.DataFrame([
+        {"fund_id": "ffin_goodwill", "report_date": "2026-11-01", "units": 146744.74579, "price_start": 6334.68,
+         "price_end": 6442.45, "yield_pct": 14.68},
+        {"fund_id": "ffin_goodwill", "report_date": "2026-12-01", "units": 146744.74579, "price_start": 6442.45,
+         "price_end": 6442.45, "yield_pct": 14.68}])    # repeats the month before
+    monkeypatch.setattr(metrics, "report_rows", lambda fid: rows)
+    out = metrics.report_rows_check(None, BY_ID["ffin_goodwill"], s)
+    assert [x["k"] for x in out] == ["ukcheck"]
+    assert "в 1 из них" in out[0]["t"] and "повторяет предыдущий месяц" in out[0]["t"]
+
+
+def test_the_report_yield_is_per_annum_over_the_days_between_month_ends(monkeypatch):
+    """GoodWill on 30.11.2024: 15,45% over 366 days (29.02.2024 inside) is 15,41% a year, as the report prints."""
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    days = pd.date_range("2023-11-25", "2024-12-02").date
+    px = {d: 5409.30 for d in days}
+    px.update({date(2024, 11, 30): 6244.93})
+    s = pd.DataFrame({"date": days, "unit_price": [px[d] for d in days], "net_assets": [None] * len(days)})
+    rows = pd.DataFrame([{"fund_id": "ffin_goodwill", "report_date": "2024-12-01", "units": 146610.1363,
+                          "price_start": 6137.78, "price_end": 6244.93, "yield_pct": 15.41}])
+    monkeypatch.setattr(metrics, "report_rows", lambda fid: rows)
+    monkeypatch.setattr(metrics.db, "read", lambda table: pd.DataFrame())
+    out = metrics.report_rows_check(None, BY_ID["ffin_goodwill"], s)
+    assert out[0]["t"].endswith("в 1 из них")
