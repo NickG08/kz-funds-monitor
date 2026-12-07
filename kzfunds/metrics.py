@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from kzfunds import clean, config, coverage, db
+from kzfunds import clean, config, coverage, db, kz_calendar
 from kzfunds.funds import FUNDS, Fund, CATEGORY_NOTES
 
 PERIODS = {"1m": 1, "3m": 3, "6m": 6, "ytd": None, "1y": 12, "3y": 36}
@@ -330,35 +330,27 @@ PAY_POLICY = {
     "alatau_harmoney": "disc", "alatau_dostar": "disc", "alatau_allem": "disc",
     "bcc_elite": "disc", "bcc_wardat": "disc", "bcc_kasx": "disc", "bcc_mbm": "disc", "bcc_euro": "disc",
 }
-_DISC_KASE = ("правила фонда разрешают выплаты по решению УК, решение публикуется; с октября 2023 года выплат не было: "
-              "все уведомления {uk} о выплатах на KASE с тех пор относятся к другим фондам")
-PAYOUTS_NONE = {
+# How the absence of payouts was checked - shown in the card's passport next to the conclusion.
+# "none" funds: where the «not provided for» comes from. The rules: Centras («Дивидендная политика: не предусмотрена»,
+# rules of 2025 and of 09.01.2026), Standard Prime («Фонд не выплачивает дивиденды»). The manager's site: Standard SPIF
+# («Фонд не выплачивает дивиденды»), Forte Tabys («Выплаты дивидендов: не предусмотрены»).
+PAY_SOURCE = {
+    "centras_kazn": "rules", "centras_euro": "rules", "centras_global": "rules", "std_prime": "rules",
+    "std_spif": "site", "forte_tabys": "site",
+    # "disc" funds: every KASE payout notice of the manager since 10.2023 belongs to another fund
+    **{fid: "проверено по уведомлениям УК на KASE" for fid in (
+        "halyk_bal", "halyk_persp", "alatau_harmoney", "alatau_dostar", "alatau_allem",
+        "bcc_elite", "bcc_wardat", "bcc_kasx", "bcc_mbm", "bcc_euro")},
+    "halyk_kzbonds": "проверено по сайту УК и цене пая",  # not on KASE; no drops in the price that look like payouts
+}
+# Notes on payouts that add something to the passport's line (the conclusion and its check are there).
+PAYOUT_NOTES = {
     "halyk_val": "выплата за 2023 год учтена (29.02.2024); по итогам 2024 года дивиденды не выплачивались "
                  "(сообщение Halyk Finance на KASE 27.02.2025)",
-    "bcc_rb": "ежеквартальные выплаты были обязательными до июня 2025 года; с 05.06.2025 по новой редакции правил выплата — "
-              "право УК, а не обязанность. Последняя выплата — по реестру на 31.05.2025; после неё уведомлений о выплатах "
-              "на KASE нет, квартальных падений пая нет",
-    # the rules do not provide for payouts
-    "centras_kazn": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила 2025 года)",
-    "centras_euro": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила с 09.01.2026)",
-    "centras_global": "выплаты не предусмотрены правилами фонда: «Дивидендная политика: не предусмотрена» (правила с 09.01.2026)",
-    "std_prime": "выплаты не предусмотрены правилами фонда: «Фонд не выплачивает дивиденды»",
-    "std_spif": "выплаты не предусмотрены: на сайте УК — «Фонд не выплачивает дивиденды»",
-    "forte_tabys": "выплаты не предусмотрены: на сайте УК — «Выплаты дивидендов: не предусмотрены»",
-    # the manager may pay, but did not
-    "halyk_bal": _DISC_KASE.format(uk="Halyk Finance"),
-    "halyk_persp": _DISC_KASE.format(uk="Halyk Finance"),
-    "alatau_harmoney": _DISC_KASE.format(uk="Alatau City Invest"),
-    "alatau_dostar": _DISC_KASE.format(uk="Alatau City Invest"),
-    "alatau_allem": _DISC_KASE.format(uk="Alatau City Invest") + "; падения пая 10.04.2024, 07.04.2025 и 07.04.2026 "
-                    "совпадают с падениями harMONEY и doSTAR, у которых выплат нет, — это движения рынка",
-    "bcc_elite": _DISC_KASE.format(uk="BCC Invest") + "; последние выплаты фонда были в ноябре 2022 и мае 2023 года",
-    "bcc_wardat": _DISC_KASE.format(uk="BCC Invest"),
-    "bcc_kasx": _DISC_KASE.format(uk="BCC Invest") + "; на сайте УК: «Капитализация выплачиваемых дивидендов в состав активов фонда»",
-    "bcc_mbm": _DISC_KASE.format(uk="BCC Invest"),
-    "bcc_euro": _DISC_KASE.format(uk="BCC Invest"),
-    "halyk_kzbonds": "правила фонда разрешают выплаты по решению УК; фонд не на KASE, на сайте УК выплаты не упоминаются; "
-                     "регулярных падений пая, похожих на выплаты, нет (редкие падения на следующий день отыгрываются — переоценка)",
+    "alatau_allem": "падения пая 10.04.2024, 07.04.2025 и 07.04.2026 похожи на выплаты, но совпадают с падениями "
+                    "harMONEY и doSTAR, у которых выплат нет, — это движения рынка",
+    "bcc_elite": "последние выплаты фонда были в ноябре 2022 и мае 2023 года",
+    "bcc_kasx": "на сайте УК: «Капитализация выплачиваемых дивидендов в состав активов фонда» — доход остаётся в фонде",
 }
 # Price jumps whose cause was found in the managers' reports.
 # A jump with a cause found and checked is an event, not a data issue: shown as a
@@ -434,8 +426,9 @@ FUND_EVENTS = {
     ("bcc_rb", "2025-06-05"): (
         "изменены правила фонда",
         "Главное изменение правил: обязательные ежеквартальные выплаты дивидендов (реестр на 28 февраля, 31 мая, "
-        "31 августа и 30 ноября) заменены выплатами по решению УК. После этого выплат не было — доход остаётся в фонде "
-        "и отражается в цене пая. Правила в силе с 05.06.2025 (новость BCC Invest от 05.05.2025).", False),
+        "31 августа и 30 ноября) заменены выплатами по решению УК. Последняя выплата — по реестру на 31.05.2025; после неё "
+        "уведомлений о выплатах на KASE нет и квартальных падений пая нет — доход остаётся в фонде и отражается в цене "
+        "пая. Правила в силе с 05.06.2025 (новость BCC Invest от 05.05.2025).", False),
     ("alatau_allem", "2024-02-12"): (
         "изменены правила фонда",
         "Правила изложены по новому шаблону регулятора. Изменились требования к биржевым фондам: вместо рейтинга S&P "
@@ -574,18 +567,42 @@ WINDOW_RULES = {
 UNITS_NOISE = {"bcc_rb": 0.004, "forte_tabys": 0.01, "bcc_val": 0.0015}
 # Redemption days already told as a dated fund event (not repeated as a dot).
 REDEMPTION_EVENT_DAYS = {("forte_tabys", "2024-06-09"), ("forte_tabys", "2024-06-10")}
+# The price a redemption is paid at, by the funds' rules (checked 07.12.2026, the editions now in force): the unit value
+# at the end of the working day before the redemption day - Halyk Finance (all five), Alatau City Invest (allEM,
+# harMONEY, allGA; doSTAR's rules of 2019 are not published, its amendments of 2020-2022 do not touch redemption),
+# Сентрас (both), Standard-Еврооблигации, TABYS, GoodWill KZT, BCC «Разумный баланс». BCC «Валютный»: the value formed
+# on the register's date, the day before the redemption day (the rules in Kazakh: «тізілім тіркелген күні қалыптасқан
+# пайдың бағасы»; the fund has a price for every calendar day), money paid within 5 working days. S&Pif: rules not
+# found on the manager's site; the manager's other interval fund (Еврооблигации) has the working-day rule.
+REDEEM_PRICE_CALENDAR_DAY = {"bcc_val"}
+# The discount the manager may take off that price (the money "ушло из фонда" is before it): (text for the card)
+REDEEM_DISCOUNT = {
+    **{fid: "правила разрешают УК скидку до 1% цены, только для паёв, которыми владели меньше 6 месяцев" for fid in (
+        "halyk_val", "halyk_bal", "halyk_persp", "halyk_global", "halyk_kzbonds")},
+    **{fid: "правила разрешают УК скидку от 0,1% до 3% цены"
+       for fid in ("alatau_allem", "alatau_harmoney", "alatau_allga", "alatau_dostar")},
+    "forte_tabys": "правила разрешают УК скидку до 1% цены",
+    "ffin_goodwill": "правила разрешают УК скидку до 3% цены",
+    "centras_euro": "размер скидки УК устанавливает внутренним документом",
+    "centras_global": "размер скидки УК устанавливает внутренним документом",
+    **{fid: "размер скидки определяет УК" for fid in ("std_euro", "std_spif", "bcc_val", "bcc_rb")},
+}
+
+
+def _csd() -> pd.DataFrame:
+    path = Path(__file__).with_name("csd_operations.csv")
+    return pd.read_csv(path, comment="#") if path.exists() else pd.DataFrame(columns=["isin", "month", "operations", "units"])
 
 
 def _csd_months() -> dict:
     """ISIN -> (months with placement/redemption operations at the Central Depository, last month in the file)."""
-    path = Path(__file__).with_name("csd_operations.csv")
-    if not path.exists():
-        return {}
-    df = pd.read_csv(path, comment="#")
+    df = _csd()
     return {isin: (set(g.loc[g["operations"] > 0, "month"]), g["month"].max()) for isin, g in df.groupby("isin")}
 
 
 CSD_MONTHS = _csd_months()
+# ISIN -> month -> units placed and redeemed that month (the depository's statistics give whole numbers)
+CSD_UNITS = {isin: dict(zip(g["month"], g["units"])) for isin, g in _csd().groupby("isin")}
 
 
 def _csd_check(f: Fund, recs: list[dict]) -> list[dict]:
@@ -617,6 +634,13 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
         return []
     d["u"] = d["net_assets"] / d["unit_price"]
     d["du"] = d["u"].diff()
+    # The money paid: the funds' rules redeem at the unit value at the end of the working day before the redemption
+    # day (Kazakhstan's calendar, kz_calendar), BCC «Валютный» at the value of the calendar day before (see
+    # REDEEM_PRICE_CALENDAR_DAY), less the manager's discount (REDEEM_DISCOUNT, the one applied is not published).
+    def paid(x, units):
+        day = x - timedelta(days=1) if f.id in REDEEM_PRICE_CALENDAR_DAY else kz_calendar.prev_working_day(x)
+        before = d.loc[d.index <= day, "unit_price"]
+        return round(units * float(before.iloc[-1] if len(before) else d.loc[x, "unit_price"]))
     thr = max(0.0005, UNITS_NOISE.get(f.id, 0))
     ccy = "₸" if f.currency == "KZT" else "$" if f.currency == "USD" else f.currency
     out, covered = [], set()
@@ -633,7 +657,7 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
         r = d.loc[x]
         u0 = r["u"] - r["du"]
         out.append({"d": str(x), "kind": "extra", "units": round(float(-r["du"]), 2), "units_before": round(float(u0), 2),
-                    "share": float(-r["du"] / u0), "flow": round(float(-r["du"]) * float(r["unit_price"])), "ccy": ccy,
+                    "share": float(-r["du"] / u0), "flow": paid(x, float(-r["du"])), "ccy": ccy,
                     "src": src})
     for a, b, months, day, lag in rules:
         for y in range(first.year, last.year + 1):
@@ -671,11 +695,11 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
                 else:  # smaller falls of the same window (each within the noise) join its largest day
                     small = sum(x[1] for x in days if x[1] / x[2] <= thr)
                     max(kept, key=lambda x: x[1])[1] += small
-                for x, du, before, px in kept:
+                for x, du, before, _ in kept:
                     if (f.id, str(x)) in REDEMPTION_EVENT_DAYS:
                         continue
                     out.append({"d": str(x), "kind": "window", "units": round(du, 2), "units_before": round(before, 2),
-                                "share": du / before, "flow": round(du * px), "ccy": ccy, "src": "ежедневные данные УК"})
+                                "share": du / before, "flow": paid(x, du), "ccy": ccy, "src": "ежедневные данные УК"})
     imprecise_to = NAV_IMPRECISE.get(f.id, ("",))[0]
     for x, r in d[d["du"] / d["u"].shift(1) < -thr].iterrows():
         if x in covered or x in extra or (f.id, str(x)) in REDEMPTION_EVENT_DAYS or str(x) < imprecise_to:
@@ -685,9 +709,20 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
             continue  # came back within three days: a data glitch, not a redemption
         u0 = r["u"] - r["du"]
         out.append({"d": str(x), "kind": "outside", "units": round(float(-r["du"]), 2), "units_before": round(float(u0), 2),
-                    "share": float(-r["du"] / u0), "flow": round(float(-r["du"]) * float(r["unit_price"])), "ccy": ccy,
+                    "share": float(-r["du"] / u0), "flow": paid(x, float(-r["du"])), "ccy": ccy,
                     "src": "ежедневные данные УК"})
-    return _csd_check(f, sorted(out, key=lambda r: r["d"]))
+    out = _csd_check(f, sorted(out, key=lambda r: r["d"]))
+    # While the manager's net assets were imprecise (NAV_IMPRECISE) the units they give are off by a few: a month with
+    # one redemption takes the depository's count (TABYS 01.2024: 235.16 from the manager's data, 230 at the CSD).
+    csd = CSD_UNITS.get(f.isin, {})
+    for r in out:
+        m = r["d"][:7]
+        if r["d"] < imprecise_to and csd.get(m) and sum(x["d"][:7] == m for x in out) == 1:
+            u = float(csd[m])
+            r.update(units=u, share=u / r["units_before"], flow=paid(date.fromisoformat(r["d"]), u),
+                     src=f"число паёв — статистика ЦД за месяц (по данным УК {_num_ru(r['units'], 2)}: СЧА УК в эти "
+                         f"месяцы неточная)")
+    return out
 
 
 # A broken row in the source counts on the site only this recent.
@@ -1083,8 +1118,8 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         out.append({"k": "round", "t": f"цена пая на {d:%d.%m.%Y} опубликована круглым числом — возможно, приблизительная"})
     if f.id in RETURN_NOTES:
         out.append({"k": "retnote", "t": RETURN_NOTES[f.id]})
-    if f.id in PAYOUTS_NONE:
-        out.append({"k": "norule" if PAY_POLICY.get(f.id) == "none" else "nopay", "t": PAYOUTS_NONE[f.id]})
+    if f.id in PAYOUT_NOTES:
+        out.append({"k": "nopay", "t": PAYOUT_NOTES[f.id]})
     if f.id in PAYOUTS_UNKNOWN:
         out.append({"k": "nodiv", "t": "доходность без выплат, может быть занижена: " + PAYOUTS_UNKNOWN[f.id]})
     return out
@@ -1208,6 +1243,8 @@ def build() -> dict:
                 "divs": divs,
                 "redeem": [],
                 "pay_pol": None if len(divs) else PAY_POLICY.get(f.id),
+                "pay_src": None if len(divs) else PAY_SOURCE.get(f.id),
+                "red_disc": REDEEM_DISCOUNT.get(f.id), "red_cal": f.id in REDEEM_PRICE_CALENDAR_DAY,
                 "units_const": UNITS_CONST.get(f.id),
                 "units_m": units_m,
                 "units_csd": f.id in UNITS_CHECKED_CSD,

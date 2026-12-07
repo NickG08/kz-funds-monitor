@@ -865,7 +865,7 @@ function renderCard(f){
     [f.nav_kzt ? kztText(f.nav_kzt) : '—', 'СЧА', f.nav_kzt ? `${f.nav_usd ? nf(1).format(f.nav_usd/1e6) + ' млн $ · ' : ''}на ${dmy(f.nav_date)}, ${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'}` : 'нет данных'],
     [f.ccy, 'Валюта пая', `цена${f.divs?.length ? ' и выплаты' : ''} ${CCY_WORD[f.ccy] || f.ccy}`],
     [KIND[f.kind], 'Тип фонда', kindSub],
-    [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}` : (f.pay_pol === 'none' ? 'не предусмотрены правилами фонда' : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
+    [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}` : (f.pay_pol === 'none' ? (f.pay_src === 'site' ? 'не предусмотрены (сайт УК)' : 'не предусмотрены правилами фонда') : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' + (f.pay_src ? ' · ' + f.pay_src : '') : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
     [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
     monthly ? [dmy(s.m[0][0]), 'История цены с', `цена на конец месяца из отчётов УК; ежедневная — с ${dmy(f.first)}`]
       : [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
@@ -888,7 +888,8 @@ function renderCard(f){
   const redHtml = reds.length ? `<div class="fc-sec"><h3>Выкупы паёв <span class="aside">${reds.length} с ${f.redeem[0].when || dmy(f.redeem[0].d)}</span></h3>
     <table class="fc-pay"><thead><tr><th>Дата</th><th>Вид</th><th>Выкуплено паёв</th><th>% фонда</th><th>Ушло из фонда</th><th class="src">Источник</th></tr></thead><tbody>
     ${(c.allRed ? reds : reds.slice(0,4)).map(x => `<tr><td class="num">${x.when || dmy(x.d)}</td><td style="text-align:left">${({window:'плановый', window_m:'плановый', outside:'вне окна'})[x.kind] || 'внеочередной'}</td><td class="num">${ru(x.units)}</td><td class="num">${nf(1).format(x.share*100)}%</td><td class="num">${nf(0).format(x.flow)} ${x.ccy}</td><td class="src">${esc(x.src)}</td></tr>`).join('')}</tbody></table>
-    ${reds.length > 4 ? `<button class="fc-more" data-act="reds">${c.allRed ? 'свернуть' : 'показать все ' + reds.length}</button>` : ''}</div>` : '';
+    ${reds.length > 4 ? `<button class="fc-more" data-act="reds">${c.allRed ? 'свернуть' : 'показать все ' + reds.length}</button>` : ''}
+    <div class="fc-foot">Ушло из фонда — выкупленные паи × ${reds.some(x => x.kind==='window_m') ? 'цена пая на конец месяца (день выкупа УК не публикует; по правилам — цена накануне выкупа)' : f.red_cal ? 'цена пая на дату фиксации реестра, накануне выкупа, как по правилам фонда' : 'цена пая на конец рабочего дня накануне выкупа, как по правилам фонда'}, до скидки при выкупе${f.red_disc ? ` (${f.red_disc}; применённую скидку УК не публикует)` : ''}.</div></div>` : '';
 
   // notes: data issues first, then explanations; collapsed
   const li = x => { const [n, cc] = FLAG_INFO[x.k]; return `<li><span class="fl-badge ${cc}"><span class="d"></span>${n}</span><span>${esc(x.t)}</span></li>`; };
