@@ -10,14 +10,14 @@ bureau (stat.gov.kz) - not connected yet.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import logging
 import re
 
 import pandas as pd
 
-from kzfunds import http
+from kzfunds import http, kz_calendar
 
 logger = logging.getLogger("kzfunds.benchmarks")
 
@@ -26,10 +26,6 @@ API = "https://data.nationalbank.kz/api/v1/data/"
 
 DECISIONS = "https://nationalbank.kz/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke"
 RELEASES = "https://nationalbank.kz/ru/news/press-relizy"
-# Public holidays of Kazakhstan with a fixed date; one on a Saturday or Sunday moves to the next working day.
-# Kurban ait (lunar) and the government's one-off transfers are not here - see release_effective_date.
-_HOLIDAYS = [(1, 1), (1, 2), (3, 8), (3, 21), (3, 22), (3, 23), (5, 1), (5, 7), (5, 9), (7, 6), (8, 30), (10, 25),
-             (12, 16)]
 _RELEASE = re.compile(r"базов\w*\s+ставк\w*\s+(?:до|на\s+уровне)\s+(\d+(?:,\d+)?)\s*%")
 
 
@@ -63,27 +59,12 @@ def parse_decisions_table(html: str) -> list[dict]:
     return rows
 
 
-def _days_off(year: int) -> set[date]:
-    hol = {date(year, m, d) for m, d in _HOLIDAYS if (m, d) != (10, 25) or year >= 2025}  # Republic Day since 2025
-    out = set(hol)
-    for h in sorted(hol):
-        if h.weekday() >= 5:
-            x = h
-            while x.weekday() >= 5 or x in out:
-                x += timedelta(days=1)
-            out.add(x)
-    return out
-
-
 def release_effective_date(announced: date) -> date:
-    """A decision takes effect on the next working day after its press release. Checked on the 32 decisions of
-    2022-2025 against the yearly tables: 29 agree; off are the emergency rise of 24.02.2022 (same day), 05.07.2023
-    (a transferred day off) and 05.06.2025 (Kurban ait) - a day or two late. So the date is provisional: a table
-    or the API replace it (merge_decisions)."""
-    d = announced + timedelta(days=1)
-    while d.weekday() >= 5 or d in _days_off(d.year):
-        d += timedelta(days=1)
-    return d
+    """A decision takes effect on the next working day after its press release (kz_calendar: holidays, Kurban ait,
+    the government's transfers). Checked on the 32 decisions of 2022-2025 against the yearly tables: all agree but the
+    emergency rise of 24.02.2022, in force the same day. Still provisional: a table or the API replace it
+    (merge_decisions)."""
+    return kz_calendar.next_working_day(announced)
 
 
 def parse_release_list(html: str) -> list[dict]:

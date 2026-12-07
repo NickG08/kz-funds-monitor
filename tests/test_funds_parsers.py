@@ -546,3 +546,27 @@ def test_cpi_levels_come_from_the_to_december_figures_not_chained_months():
                        "mom": [100.8, 100.9, 101.0, 100.8], "dec": [111.4, 112.3, 101.0, 108.3], "yoy": [0, 0, 0, 0]})
     lv = index_levels(df)
     assert lv["2025-12"] == 112.3 and round(lv["2026-11"] / lv["2025-12"] - 1, 4) == 0.083
+
+
+@pytest.mark.parametrize("day, working", [
+    ("2023-07-06", False), ("2023-07-07", False), ("2023-07-01", True),   # Capital Day + the government's transfer
+    ("2025-06-06", False),                                                  # Kurban ait
+    ("2024-05-04", True), ("2024-05-08", False),                            # order of 17.04.2024 No 109
+    ("2026-03-09", False), ("2026-03-24", False), ("2026-03-25", False),    # holidays on a weekend move on
+    ("2026-08-31", True),                                                   # 30 August no longer a day off (2026)
+    ("2022-10-25", False), ("2021-10-25", True), ("2021-12-17", False), ("2021-12-01", False), ("2022-12-01", True),
+    ("2020-05-11", True), ("2020-05-08", False), ("2026-01-07", False),
+])
+def test_kazakhstan_working_days(day, working):
+    from kzfunds import kz_calendar
+
+    assert kz_calendar.is_working_day(date.fromisoformat(day)) is working
+
+
+def test_kazakhstan_calendar_neighbours_and_range():
+    from kzfunds import kz_calendar
+
+    assert kz_calendar.prev_working_day(date(2023, 7, 10)) == date(2023, 7, 5)   # 6-9 July off
+    assert kz_calendar.next_working_day(date(2025, 6, 5)) == date(2025, 6, 9)    # Kurban ait, then the weekend
+    with pytest.raises(ValueError):
+        kz_calendar.is_working_day(date(2028, 1, 3))
