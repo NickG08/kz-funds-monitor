@@ -185,22 +185,38 @@ def test_round_price_is_flagged_only_among_precise_neighbours():
     assert round_prices(coarse) == []
 
 
-def test_forte_chart_arrays():
+def test_forte_chart_arrays_put_on_their_days():
+    """The page dates the price a day early to 12.05.2024 and net assets two days early to 11.05.2024 and a day early
+    to 01.10.2024; points before 2023 are not taken; some values have a decimal comma."""
     page = """<script>
         var dataByCurrency = [
-                            ['2021-08-01 00:00:00', 996.03503],
-                            ['2021-08-02 00:00:00', 993.19627],
+                            ['2022-12-30 00:00:00', 900.0],
+                            ['2024-05-10 00:00:00', 1039.23682],
+                            ['2024-05-11 00:00:00', 1039.22282],
+                            ['2024-05-12 00:00:00', 1040.81426],
+                            ['2024-05-13 00:00:00', 1040.81426],
+                            ['2024-05-14 00:00:00', 1044,90679],
+                            ['2024-10-02 00:00:00', 1112.69771],
+                            ['2024-10-03 00:00:00', 1105.83115],
         ];
         var dataByCurrencySecond = [
-                            ['2021-07-31 00:00:00', 2619906.25],
-                            ['2021-08-01 00:00:00', 2611000.5],
+                            ['2024-05-10 00:00:00', 354867.94],
+                            ['2024-05-11 00:00:00', 355411.37],
+                            ['2024-05-12 00:00:00', 355411.37],
+                            ['2024-05-13 00:00:00', 356808.87],
+                            ['2024-10-01 00:00:00', 312634.25],
+                            ['2024-10-03 00:00:00', 310704.96],
         ];
     </script>"""
-    df = forte.parse_chart(page)
-    assert list(df["date"]) == [date(2021, 8, 1), date(2021, 8, 2)]
-    assert df.iloc[0]["unit_price"] == 996.03503
-    assert df.iloc[0]["net_assets"] == 2611000.5
-    assert pd.isna(df.iloc[1]["net_assets"])
+    df = forte.parse_chart(page).set_index("date")
+    assert list(df.index) == [date(2024, 5, d) for d in (11, 12, 13, 14)] + [date(2024, 10, 2), date(2024, 10, 3)]
+    assert df.loc[date(2024, 5, 13), "unit_price"] == 1040.81426 and df.loc[date(2024, 5, 14), "unit_price"] == 1044.90679
+    assert df.loc[date(2024, 5, 12), "net_assets"] == 354867.94       # the page's 10.05, two days early
+    assert df.loc[date(2024, 5, 13), "net_assets"] == 355411.37       # its 11.05; its 12.05 repeats it
+    assert df.loc[date(2024, 5, 14), "net_assets"] == 356808.87       # its 13.05, a day early
+    assert df.loc[date(2024, 10, 2), "net_assets"] == 312634.25       # its 01.10, a day early
+    assert df.loc[date(2024, 10, 3), "net_assets"] == 310704.96       # right from 03.10
+    assert pd.isna(df.loc[date(2024, 5, 11), "net_assets"])
 
 
 def test_rounded_price_rebuilt_from_net_assets():

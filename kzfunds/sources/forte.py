@@ -27,7 +27,7 @@ from kzfunds.sources import frame, rates
 logger = logging.getLogger("kzfunds.forte")
 
 # ['2021-08-01 00:00:00', 996.03503]
-_POINT = re.compile(r"\[\s*'(\d{4}-\d{2}-\d{2})[^']*'\s*,\s*(-?\d+(?:\.\d+)?)\s*\]")
+_POINT = re.compile(r"\[\s*'(\d{4}-\d{2}-\d{2})[^']*'\s*,\s*(-?\d+(?:[.,]\d+)?)\s*\]")
 
 
 def _array(page: str, name: str) -> dict[str, float]:
@@ -35,13 +35,41 @@ def _array(page: str, name: str) -> dict[str, float]:
     if not m:
         return {}
     end = page.find("];", m.end())
-    return {d: float(v) for d, v in _POINT.findall(page[m.end():end])}
+    return {d: float(v.replace(",", ".")) for d, v in _POINT.findall(page[m.end():end])}
+
+
+# The chart's dates are not always the dates of the figures. The fund's value barely moves on Saturday and Sunday,
+# so the quiet days of the week show where a series stands: in the page of 07.12.2026 the unit price was quiet on
+# Friday and Saturday up to 12.05.2024 (each figure dated a day early) and on Saturday and Sunday from 13.05.2024;
+# net assets were quiet on Thursday and Friday up to 11.05.2024 (two days early), on Friday and Saturday from
+# 13.05.2024 to 01.10.2024 (a day early), right from 03.10.2024; the points of 13.05.2024 (price) and 12.05.2024
+# (net assets) repeat the day before. Moved back to their days, the units (net assets / price) hold to a millionth
+# between redemptions, the redemptions fall on the rules' dates (25.01, 25.04.2024) and the 10.06.2024 notice and
+# match the depository (230 units on 25.01.2024), and the year-to-date returns equal the manager's monthly reports
+# from 10.2023 on. Before 2023 the lag was longer and changed (2-3 days); those points are not taken (the monitor's
+# window starts in 11.2023). (first date, last date, days to add) as the page dates them.
+CHART_FROM = "2023-01-01"
+PRICE_SHIFTS = [(CHART_FROM, "2024-05-12", 1)]
+ASSETS_SHIFTS = [(CHART_FROM, "2024-05-11", 2), ("2024-05-13", "2024-10-01", 1)]
+# repeats of the day before, dropped
+PRICE_DROP, ASSETS_DROP = {"2024-05-13"}, {"2024-05-12"}
+
+
+def _redate(points: dict[str, float], shifts, drop) -> dict[str, float]:
+    out = {}
+    for d, v in sorted(points.items()):
+        if d < CHART_FROM or d in drop:
+            continue
+        k = next((n for a, b, n in shifts if a <= d <= b), 0)
+        day = (date.fromisoformat(d) + timedelta(days=k)).isoformat() if k else d
+        out.setdefault(day, v)
+    return out
 
 
 def parse_chart(page: str) -> pd.DataFrame:
-    """Daily unit price and net assets (both USD) from the page's chart data."""
-    price = _array(page, "dataByCurrency")
-    assets = _array(page, "dataByCurrencySecond")
+    """Daily unit price and net assets (both USD) from the page's chart data, each on its own day (see above)."""
+    price = _redate(_array(page, "dataByCurrency"), PRICE_SHIFTS, PRICE_DROP)
+    assets = _redate(_array(page, "dataByCurrencySecond"), ASSETS_SHIFTS, ASSETS_DROP)
     rows = [{"date": d, "unit_price": p, "net_assets": assets.get(d)} for d, p in sorted(price.items())]
     return frame(rows)
 

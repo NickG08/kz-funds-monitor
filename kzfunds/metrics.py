@@ -383,8 +383,8 @@ FUND_EVENTS = {
         "внеочередной выкуп паёв",
         "Внеочередной выкуп паёв 10.06.2024 (сообщение ForteFinance от 07.06.2024). По отчётам УК СЧА на 31.05.2024 — "
         "356 741 $, на 30.06.2024 — 295 602 $ при росте пая за июнь на 0,71%: из фонда ушло около 64 тыс. $ (≈18% паёв). "
-        "На графике сайта УК отток отражён датой 09.06.2024. На цену пая не повлиял. "
-        "По статистике Центрального депозитария за июнь 2024 года выкуплен 61 пай — те же ≈18% паёв.", False),
+        "На цену пая не повлиял. По статистике Центрального депозитария за июнь 2024 года выкуплен 61 пай — те же ≈18% "
+        "паёв.", False),
     ("ffin_fixed", "2025-08-25"): (
         "изменены правила фонда",
         "Номинал пая переведён из тенге в доллары (1 000 000 ₸ → 5 000 $), сменился банк-кастодиан (АО «Bereke Bank»). "
@@ -554,7 +554,7 @@ WINDOW_RULES = {
     "std_spif": [(_D0, _D1, (2, 5, 8, 11), 20, 6)],
     "ffin_fixed": [(_D0, _D1, _Q, 15, 4)],
     "ffin_goodwill": [(_D0, _D1, _Q, 15, 4)],
-    # rules: 25th "or at the manager's discretion"; before 10.2024 the manager's daily data are a day or two off
+    # rules: 25th (or the next working day) "or at the manager's discretion"
     "forte_tabys": [(_D0, _D1, _Q, 20, 12)],
     # Alatau City Invest: 15 Jan/Apr/Jul/Oct (rules ch. 5); extraordinary redemptions besides, see redemption_notices
     "alatau_harmoney": [(_D0, _D1, _Q, 15, 4)],
@@ -563,10 +563,10 @@ WINDOW_RULES = {
     "alatau_dostar": [(_D0, _D1, _Q, 15, 4)],
 }
 # Day-to-day noise of the unit count (net assets ÷ price): BCC «Разумный баланс» publishes the price to two decimals
-# (±0.13% in units), TABYS and BCC «Валютный» sometimes give net assets and price for neighbouring days.
-UNITS_NOISE = {"bcc_rb": 0.004, "forte_tabys": 0.01, "bcc_val": 0.0015}
+# (±0.13% in units), BCC «Валютный» sometimes gives net assets and price for neighbouring days.
+UNITS_NOISE = {"bcc_rb": 0.004, "bcc_val": 0.0015}
 # Redemption days already told as a dated fund event (not repeated as a dot).
-REDEMPTION_EVENT_DAYS = {("forte_tabys", "2024-06-09"), ("forte_tabys", "2024-06-10")}
+REDEMPTION_EVENT_DAYS = {("forte_tabys", "2024-06-10")}
 # The price a redemption is paid at, by the funds' rules (checked 07.12.2026, the editions now in force): the unit value
 # at the end of the working day before the redemption day - Halyk Finance (all five), Alatau City Invest (allEM,
 # harMONEY, allGA; doSTAR's rules of 2019 are not published, its amendments of 2020-2022 do not touch redemption),
@@ -867,18 +867,7 @@ def window_redemptions(f: Fund, s: pd.DataFrame) -> list[dict]:
         out.append({"d": str(x), "kind": "outside", "units": round(float(-r["du"]), 2), "units_before": round(float(u0), 2),
                     "share": float(-r["du"] / u0), "flow": paid(x, float(-r["du"])), "ccy": ccy,
                     "src": "ежедневные данные УК"})
-    out = _csd_check(f, sorted(out, key=lambda r: r["d"]))
-    # While the manager's net assets were imprecise (NAV_IMPRECISE) the units they give are off by a few: a month with
-    # one redemption takes the depository's count (TABYS 01.2024: 235.16 from the manager's data, 230 at the CSD).
-    csd = CSD_UNITS.get(f.isin, {})
-    for r in out:
-        m = r["d"][:7]
-        if r["d"] < imprecise_to and csd.get(m) and sum(x["d"][:7] == m for x in out) == 1:
-            u = float(csd[m])
-            r.update(units=u, share=u / r["units_before"], flow=paid(date.fromisoformat(r["d"]), u),
-                     src=f"число паёв — статистика ЦД за месяц (по данным УК {_num_ru(r['units'], 2)}: СЧА УК в эти "
-                         f"месяцы неточная)")
-    return out
+    return _csd_check(f, sorted(out, key=lambda r: r["d"]))
 
 
 # A broken row in the source counts on the site only this recent.
@@ -1635,13 +1624,9 @@ def restore_nav(f: Fund, s: pd.DataFrame) -> pd.DataFrame:
 
 # Funds whose daily net assets are known to be imprecise up to a date (checked against the manager's
 # monthly reports): (first date of reliable figures, note for the card).
-NAV_IMPRECISE = {
-    "forte_tabys": ("2024-10-01",
-                    "СЧА с графика на сайте УК до сентября 2024 года расходится с ежемесячными отчётами УК на величину "
-                    "до ±1,1% (например, 31.07.2024: 300 897 $ на графике и 304 311 $ в отчёте), отсюда скачки числа паёв "
-                    "вперёд-назад на 1–2% за день. С октября 2024 года СЧА на графике совпадает с отчётами до доллара. "
-                    "Приток денег клиентов за периоды, захватывающие время до октября 2024 года, не считаем"),
-}
+NAV_IMPRECISE: dict[str, tuple[str, str]] = {}
+# TABYS was here to 10.2024 («СЧА расходится с отчётами до ±1,1%»): the dates of its chart, not its figures, were off
+# (sources/forte.py, PRICE_SHIFTS and ASSETS_SHIFTS); with the dates put right its units hold to a millionth.
 
 
 def nav_suspect_days(s: pd.DataFrame) -> list[str]:
