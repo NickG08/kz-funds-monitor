@@ -1193,10 +1193,7 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
                                        f"(Нацбанк, на {date.fromisoformat(st['date']):%d.%m.%Y}): не облигации, не акции "
                                        f"и не деньги; их оценку УК не раскрывает"})
     if st and st.get("leverage") and st["leverage"] > LEVERAGE_MAX:
-        out.append({"k": "lev", "t": f"фонд использует заёмные средства: активы в {_ru(st['leverage'], 2)} раза больше СЧА "
-                                     f"(обязательства {_ru(st['liab'] / 1e6, 0)} млн ₸, Нацбанк на "
-                                     f"{date.fromisoformat(st['date']):%d.%m.%Y}); колебания облигаций в портфеле "
-                                     f"сильнее отражаются на цене пая"})
+        out.append({"k": "lev", "t": leverage_note(f, st)})
     step = coarse_price_step(s)
     if step:
         sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
@@ -1286,6 +1283,39 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
     return out
 
 
+def leverage_note(f: Fund, st: dict) -> str:
+    """What the fund borrows and how it changed: the manager's report of the National Bank's month (REPO, money,
+    securities) when there is one, the National Bank's figures otherwise; the leverage month by month over the last
+    year, each point where it moved by 0.1 or more."""
+    day = date.fromisoformat(st["date"])
+    rr = report_rows(f.id)
+    rep = rr[rr["report_date"] == st["sheet"]] if not rr.empty else rr
+    t = ""
+    if len(rep) and pd.notna(rep["repo_kzt"].iloc[0]) and rep["repo_kzt"].iloc[0] > 0:
+        r = rep.iloc[0]
+        t = (f"фонд занимает деньги через сделки РЕПО: {_ru(r['repo_kzt'] / 1e6, 0)} млн ₸ из "
+             f"{_ru(st['liab'] / 1e6, 0)} млн ₸ обязательств (отчёт УК на {day:%d.%m.%Y}). ")
+    else:
+        t = f"у фонда {_ru(st['liab'] / 1e6, 0)} млн ₸ обязательств — заёмные деньги (Нацбанк на {day:%d.%m.%Y}). "
+    cash = st["money"] / 100 * st["leverage"]
+    t += (f"Активы в {_ru(st['leverage'], 2)} раза больше СЧА, ценные бумаги — в {_ru(st['secs'], 2)} раза"
+          + (f" (остальное — в основном деньги, {_ru(st['money'], 1)}% активов)" if cash > 0.05 else "")
+          + f", поэтому изменение цен бумаг отражается на цене пая примерно в {_ru(st['secs'], 1)} раза сильнее")
+    year_ago = (day - timedelta(days=365)).isoformat()
+    path = [(d, v) for d, v in st.get("lev_path", []) if d >= year_ago]
+    if len(path) >= 2:
+        shown = [path[0]]
+        for d, v in path[1:-1]:
+            if abs(v - shown[-1][1]) >= 0.1:
+                shown.append((d, v))
+        shown.append(path[-1])
+        if len(shown) >= 2 and abs(shown[-1][1] - shown[0][1]) >= 0.1:
+            word = "растёт" if shown[-1][1] > shown[0][1] else "снижается"
+            t += (f". Плечо {word}: " + " → ".join(f"{_ru(v, 2)} на {date.fromisoformat(d):%d.%m.%Y}" for d, v in shown)
+                  + " (Нацбанк)")
+    return t
+
+
 def structure(nb: pd.DataFrame) -> dict | None:
     """Asset structure from the latest National Bank sheet whose shares add up
     (some sheets carry broken rows); dated the day before the sheet's date."""
@@ -1300,7 +1330,13 @@ def structure(nb: pd.DataFrame) -> dict | None:
                    "sheet": str(r["report_date"]), **v}
             a, n = r.get("assets_kzt"), r.get("net_assets_kzt")
             if pd.notna(a) and pd.notna(n) and n > 0:
-                out.update(leverage=float(a) / float(n), liab=float(r.get("liabilities_kzt") or 0))
+                lev = float(a) / float(n)
+                # securities / net assets: what moves the unit's value (money borrowed and kept as money does not)
+                secs = (v["bonds"] + v["equity"] + v["units"]) / 100 * lev
+                path = [((date.fromisoformat(str(d)) - timedelta(days=1)).isoformat(), float(x) / float(y))
+                        for d, x, y in zip(nb["report_date"], nb["assets_kzt"], nb["net_assets_kzt"])
+                        if pd.notna(x) and pd.notna(y) and y > 0]
+                out.update(leverage=lev, secs=secs, liab=float(r.get("liabilities_kzt") or 0), lev_path=path)
             return out
     return None
 

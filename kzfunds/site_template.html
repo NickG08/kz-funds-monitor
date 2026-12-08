@@ -868,7 +868,7 @@ function renderCard(f){
     [f.ccy, 'Валюта пая', `цена${f.divs?.length ? ' и выплаты' : ''} ${CCY_WORD[f.ccy] || f.ccy}`],
     [KIND[f.kind], 'Тип фонда', kindSub],
     [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}${f.pay_now ? ' · ' + esc(f.pay_now) : ''}` : (f.pay_pol === 'none' ? (f.pay_src === 'site' ? 'не предусмотрены (сайт УК)' : 'не предусмотрены правилами фонда') : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' + (f.pay_src ? ' · ' + f.pay_src : '') : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
-    [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
+    [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `бумаги / СЧА ${nf(2).format(st.secs)} · заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
     monthly ? [dmy(s.m[0][0]), 'История цены с', `цена на конец месяца из отчётов УК; ежедневная — с ${dmy(f.first)}`]
       : [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
   ];
@@ -877,7 +877,7 @@ function renderCard(f){
 
   // portfolio composition
   const comp = `<h3>Состав портфеля</h3>` + (st ? `<div class="fc-bars">${STRUCT.filter(([k]) => st[k] > 0.05).sort((a,b) => st[b[0]] - st[a[0]]).map(([k,n,col]) => `<div class="fc-bar"><span class="fill" style="width:${Math.min(100, st[k])}%;background:${col}"></span><span>${n}</span><span class="num">${nf(1).format(st[k])}%</span></div>`).join('')}</div>
-    <div class="fc-sub">Доли от СЧА по отчёту Нацбанка на ${dmy(st.date)}.${f.cat_note ? ' ' + esc(f.cat_note) : ''}</div>` : '<div class="fc-sub">Нет данных Нацбанка.</div>');
+    <div class="fc-sub">Доли от активов по отчёту Нацбанка на ${dmy(st.date)}${st.leverage > 1.2 ? ` (активы в ${nf(2).format(st.leverage)} раза больше СЧА)` : ''}.${f.cat_note ? ' ' + esc(f.cat_note) : ''}</div>` : '<div class="fc-sub">Нет данных Нацбанка.</div>');
 
   // payouts
   const pays = [...(f.divs||[])].reverse();

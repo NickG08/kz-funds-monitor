@@ -645,3 +645,19 @@ def test_the_report_yield_is_per_annum_over_the_days_between_month_ends(monkeypa
     monkeypatch.setattr(metrics.db, "read", lambda table: pd.DataFrame())
     out = metrics.report_rows_check(None, BY_ID["ffin_goodwill"], s)
     assert out[0]["t"].endswith("в 1 из них")
+
+
+def test_the_leverage_note_tells_the_borrowing_and_its_path(monkeypatch):
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+
+    st = {"date": "2026-10-31", "sheet": "2026-11-01", "bonds": 83.95, "equity": 0.0, "units": 0.0, "money": 15.55,
+          "other": 0.5, "leverage": 1.6935, "secs": 0.8395 * 1.6935, "liab": 3_606_836_640.0,
+          "lev_path": [("2025-12-31", 1.09), ("2026-04-30", 1.09), ("2026-05-31", 1.21), ("2026-06-30", 1.20),
+                       ("2026-09-30", 1.37), ("2026-10-31", 1.6935)]}
+    rows = pd.DataFrame([{"fund_id": "ffin_fixed", "report_date": "2026-11-01", "repo_kzt": 3_596_090_760.96}])
+    monkeypatch.setattr(metrics, "report_rows", lambda fid: rows)
+    t = metrics.leverage_note(BY_ID["ffin_fixed"], st)
+    assert "РЕПО: 3 596 млн ₸ из 3 607 млн ₸" in t and "ценные бумаги — в 1,42 раза" in t
+    assert "примерно в 1,4 раза сильнее" in t
+    assert t.endswith("1,09 на 31.12.2025 → 1,21 на 31.05.2026 → 1,37 на 30.09.2026 → 1,69 на 31.10.2026 (Нацбанк)")

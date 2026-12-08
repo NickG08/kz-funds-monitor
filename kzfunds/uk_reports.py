@@ -320,6 +320,30 @@ def units_row(text: str, nav_kzt: float) -> dict | None:
     return None
 
 
+# Lines of the regulator's form's balance (the end of the period is the first figure after the label; a label can
+# wrap onto the next line)
+_BALANCE = {
+    "repo_kzt": r"Обязательства\s+по\s+операциям\s+\W?РЕПО\W?",
+    "cash_kzt": r"Денежные\s+средства\s+и\s+эквиваленты\s+денежных\s+средств",
+    "securities_kzt": r"(?<![а-я])Ценные\s+бумаги(?!\s+(?:иностранных|международных))",
+    "assets_kzt": r"Итого\s+активы",
+}
+
+
+def balance_lines(text: str) -> dict:
+    """Borrowing by REPO, money, securities and total assets at the end of the period, as the report prints them
+    (Freedom Finance: tenge)."""
+    out = {}
+    t = text.replace("\u00a0", " ")
+    for k, label in _BALANCE.items():
+        m = re.search(label + r"[^\d\n]*(?:\n[^\d\n]*)?\s+(\d{1,3}(?: \d{3})*(?:,\d+)?|0)(?=\s)", t)
+        if m:
+            r = _readings(m.group(1))
+            if r:
+                out[k] = r[0][0]
+    return out
+
+
 def report_row(text: str) -> dict | None:
     """The regulator's form's row «Количество паев | Расчетная стоимость пая на начало | на конец | Доходность пая, %»
     as printed: units, the value at the start and at the end of the period, the yield. Freedom Finance prints the
@@ -550,8 +574,8 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
             if kind == "freedom" and res.get("text"):
                 rr = report_row(res["text"])
                 if rr:
-                    report_rows.append({"fund_id": fid, "report_date": d, **rr, "source": r.url,
-                                        "fetched_at": fetched_at})
+                    report_rows.append({"fund_id": fid, "report_date": d, **rr, **balance_lines(res["text"]),
+                                        "source": r.url, "fetched_at": fetched_at})
             if kind == "bcc" and res.get("text"):
                 ur = units_row(res["text"], res["nav_end"])
                 if ur:
