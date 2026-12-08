@@ -297,6 +297,8 @@
   .fc-events li{ display:flex; gap:8px; align-items:baseline; }
   .fc-evn{ flex:none; width:18px; height:18px; border-radius:50%; background:var(--warn); color:var(--surface); font:600 11px/18px 'Archivo',sans-serif; text-align:center; }
   .fc-evn.issue{ background:var(--crit); }
+  .fc-evn.pre{ background:var(--line-strong); color:var(--surface); }
+  .fc-events li.pre{ color:var(--muted); }
   .fc-navsum{ margin:4px 0 0; font-size:12.5px; color:var(--muted); }
   .fc-tw{ overflow-x:auto; }
   .fc table th{ text-transform:none; letter-spacing:0; }
@@ -865,7 +867,7 @@ function renderCard(f){
     [f.nav_kzt ? kztText(f.nav_kzt) : '—', 'СЧА', f.nav_kzt ? `${f.nav_usd ? nf(1).format(f.nav_usd/1e6) + ' млн $ · ' : ''}на ${dmy(f.nav_date)}, ${f.nav_src==='НБ' ? 'по данным Нацбанка' : 'по данным УК'}` : 'нет данных'],
     [f.ccy, 'Валюта пая', `цена${f.divs?.length ? ' и выплаты' : ''} ${CCY_WORD[f.ccy] || f.ccy}`],
     [KIND[f.kind], 'Тип фонда', kindSub],
-    [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}` : (f.pay_pol === 'none' ? (f.pay_src === 'site' ? 'не предусмотрены (сайт УК)' : 'не предусмотрены правилами фонда') : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' + (f.pay_src ? ' · ' + f.pay_src : '') : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
+    [f.divs?.length ? (yr ? `${pctS(yr).replace('+','')} за 12 мес` : 'за 12 мес не было') : 'нет', 'Выплаты дохода', lastPay ? `последняя ${dmy(lastPay.ex)}${f.pay_now ? ' · ' + esc(f.pay_now) : ''}` : (f.pay_pol === 'none' ? (f.pay_src === 'site' ? 'не предусмотрены (сайт УК)' : 'не предусмотрены правилами фонда') : f.pay_pol === 'disc' ? 'разрешены правилами, с 10.2023 не было' + (f.pay_src ? ' · ' + f.pay_src : '') : f.flags.some(x => x.k==='nopay') ? 'за 3 года выплат не было' : 'выплат не найдено')],
     [st && st.leverage ? nf(2).format(st.leverage) : '—', 'Активы / СЧА', st && st.leverage ? (st.leverage > 1.2 ? `заёмные ${mln(st.liab)} млн ₸` : st.leverage > 1.02 ? 'небольшие обязательства' : 'плечо не используется') : 'нет данных Нацбанка'],
     monthly ? [dmy(s.m[0][0]), 'История цены с', `цена на конец месяца из отчётов УК; ежедневная — с ${dmy(f.first)}`]
       : [dmy(f.first), 'История цены с', hasSeries ? 'ежедневные цены УК' : 'УК публикует только текущую цену, монитор сохраняет её с этой даты'],
@@ -967,7 +969,12 @@ function drawPriceTab(f){
     + (P.partial ? `<span>фонд моложе периода: с ${dmy(pts[0].d)}</span>` : '')
     + (iPts.length ? `<span>${sw('--s5','6 3')}инфляция в ₸ по ${dmy(isoT(CPI[CPI.length-1][0]))} — сравнивайте с фондом в ₸</span>` + (extraKzt ? `<span>${sw('--s2')}фонд в ₸</span>` : '') : (showI ? '<span>за этот период данных об инфляции нет</span>' : ''));
   const ol = document.getElementById('fc-events');
-  ol.innerHTML = evs.map((e,i) => `<li><span class="fc-evn ${e.k==='issue'?'issue':''}">${i+1}</span><span><b>${dmy(e.d)}</b> · ${esc(e.t)}</span></li>`).join(''); ol.hidden = !evs.length;
+  // the fund's last event before the period (rules, nominal, name): told under the chart so that a change that
+  // shapes the period is not lost when the period starts after it
+  const pre = (f.events||[]).filter(e => !['pay','redeem'].includes(e.k) && e.d <= pts[0].d).at(-1);
+  ol.innerHTML = (pre ? `<li class="pre"><span class="fc-evn pre">←</span><span>до начала периода: <b>${dmy(pre.d)}</b> · ${esc(pre.t)}</span></li>` : '')
+    + evs.map((e,i) => `<li><span class="fc-evn ${e.k==='issue'?'issue':''}">${i+1}</span><span><b>${dmy(e.d)}</b> · ${esc(e.t)}</span></li>`).join('');
+  ol.hidden = !evs.length && !pre;
   hover(box.querySelector('svg'), W, PL, PR, n, (i) => { const p = pts[i], rt = p.rate;
     const row = (k, v, cc='') => `<div class="r"><span>${k}</span><b class="${cc}">${v}</b></div>`;
     let h = `<div class="td">${dmy(p.d)}</div>` + row('цена пая', `${price(p.px)} ${CCY_SIGN[f.ccy]}` + (fxFund ? ` · ${nf(0).format(p.px*rt)} ₸` : ` · ${price(p.px/rt)} $`))

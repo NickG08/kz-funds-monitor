@@ -343,6 +343,22 @@ PAY_SOURCE = {
         "bcc_elite", "bcc_wardat", "bcc_kasx", "bcc_mbm", "bcc_euro")},
     "halyk_kzbonds": "проверено по сайту УК и цене пая",  # not on KASE; no drops in the price that look like payouts
 }
+# Funds that paid and then stopped: what their rules say now, after the last payout in the passport. Checked
+# 07.12.2026 against the rules and the managers' KASE notices.
+# - BCC «Разумный баланс»: compulsory quarterly payouts replaced by payouts at the manager's decision from 05.06.2025.
+# - Halyk «Облигации в $», Bolashaq: the rules (editions of 10.2026) - payouts «по решению Правления Управляющей
+#   компании в зависимости от рыночной ситуации и результатов»; one payout, for 2023 (29.02.2024), none since; for 2024
+#   none (Halyk Finance on KASE, 27.02.2025).
+# - allGA: amendments No 1 of 25.12.2020 - payouts are «правом, а не обязанностью» of the manager, at its investment
+#   committee's decision, at any date and for any period; amendments No 2-4 (2021-2022) leave it as it is, no later
+#   edition on KASE or the manager's site. Paid quarterly for 2-3 Q 2023, 4 Q 2023, 1 Q 2024, then 2-4 Q 2024 at once
+#   (31.01.2025); no KASE notice since.
+PAY_NOW = {
+    "bcc_rb": "с 05.06.2025 — по решению УК, выплат не было",
+    "halyk_val": "выплаты по решению УК, после неё не было",
+    "halyk_global": "выплаты по решению УК, после неё не было",
+    "alatau_allga": "выплаты по решению УК, после неё не было",
+}
 # Notes on payouts that add something to the passport's line (the conclusion and its check are there).
 PAYOUT_NOTES = {
     "halyk_val": "выплата за 2023 год учтена (29.02.2024); по итогам 2024 года дивиденды не выплачивались "
@@ -1389,6 +1405,7 @@ def build() -> dict:
                 "redeem": [],
                 "pay_pol": None if len(divs) else PAY_POLICY.get(f.id),
                 "pay_src": None if len(divs) else PAY_SOURCE.get(f.id),
+                "pay_now": PAY_NOW.get(f.id),
                 "red_disc": REDEEM_DISCOUNT.get(f.id), "red_cal": f.id in REDEEM_PRICE_CALENDAR_DAY,
                 "units_const": UNITS_CONST.get(f.id),
                 "units_m": units_m,
