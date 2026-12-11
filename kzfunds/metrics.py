@@ -452,16 +452,15 @@ FUND_EVENTS = {
         "фондовые индексы (до 100% активов). Комиссии (0,1–0,8% и 15% за успех), даты выкупа и скидка при выкупе "
         "не изменились. Регистрация изменений регулятором 12.02.2024.", False),
     ("ffin_goodwill", "2025-02-04"): (
-        "переоценка облигаций с плечом",
-        "Пай −3,3% за день: переоценка гособлигаций при кредитном плече ≈2,2 (облигаций вдвое больше "
-        "собственных средств фонда), поэтому движение цен облигаций удваивается. Структура портфеля "
-        "в феврале не менялась (данные Нацбанка).", False),
+        "переоценка облигаций, купленных в долг",
+        "Пай −3,3% за день: переоценка гособлигаций; ценных бумаг у фонда тогда было в 2,2 раза больше СЧА "
+        "(займы РЕПО, см. пояснение «заёмные средства»), поэтому движение их цен отражалось на паю в 2,2 раза сильнее. "
+        "Структура портфеля в феврале не менялась (данные Нацбанка).", False),
     ("ffin_goodwill", "2025-03-12"): (
-        "закрытие плеча после повышения ставки",
+        "погашение займов РЕПО после повышения ставки",
         "Пай −5,8% за день — на следующий день после повышения базовой ставки НБРК с 15,25% до 16,5% "
-        "(с 11.03.2025). В марте 2025 фонд закрыл заёмное финансирование: активы сократились с 1,9 до "
-        "0,8 млрд ₸, обязательства — с 1,0 млрд ₸ почти до нуля (Нацбанк, 01.03 и 01.04.2025). "
-        "Другие тенговые облигационные фонды в этот день почти не изменились.", False),
+        "(с 11.03.2025). В марте 2025 фонд погасил займы РЕПО (1 039 млн ₸ на 28.02.2025, 0 на 31.03.2025 — "
+        "отчёты УК; см. пояснение «заёмные средства»). Другие тенговые облигационные фонды в этот день почти не изменились.", False),
     ("alatau_allem", "2024-09-16"): (
         "«прочие доходы» +8,1%",
         "Пай +8,1% за день без притока денег. По данным Нацбанка за сентябрь 2024 статья «прочие активы / "
@@ -476,10 +475,6 @@ FUND_EVENTS = {
 FUND_NOTES = {
     "udc_progress": "С марта 2024 года число паёв не меняется — 20 паёв (СЧА из отчётов УК ÷ цена пая): никто не "
                     "покупал и не выкупал паи. Изменения СЧА — это доход фонда, курс доллара и выплаты дивидендов.",
-    "ffin_goodwill": "С 2023 года до марта 2025 года фонд работал с кредитным плечом 2,2–2,5: облигаций было "
-                     "в 2–2,5 раза больше собственных средств, остальное — заёмные деньги (по всей видимости, РЕПО). "
-                     "Поэтому в 2023–2025 годах пай колебался в 5–10 раз сильнее обычных облигационных фондов. "
-                     "В марте 2025 года плечо закрыто. Источник: структура активов фондов, Нацбанк.",
 }
 
 # Alatau City Invest's extraordinary redemptions (rules ch. 5, p. 54): the manager announces each in the news on
@@ -1192,8 +1187,9 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         out.append({"k": "other", "t": f"{_ru(st['other'], 1)}% активов — «прочие активы / дебиторская задолженность» "
                                        f"(Нацбанк, на {date.fromisoformat(st['date']):%d.%m.%Y}): не облигации, не акции "
                                        f"и не деньги; их оценку УК не раскрывает"})
-    if st and st.get("leverage") and st["leverage"] > LEVERAGE_MAX:
-        out.append({"k": "lev", "t": leverage_note(f, st)})
+    lev_t = leverage_note(f, (st or {}).get("lev_points", []), s, clean.window_start())
+    if lev_t:
+        out.append({"k": "lev", "t": lev_t})
     step = coarse_price_step(s)
     if step:
         sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
@@ -1283,37 +1279,220 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
     return out
 
 
-def leverage_note(f: Fund, st: dict) -> str:
-    """What the fund borrows and how it changed: the manager's report of the National Bank's month (REPO, money,
-    securities) when there is one, the National Bank's figures otherwise; the leverage month by month over the last
-    year, each point where it moved by 0.1 or more."""
-    day = date.fromisoformat(st["date"])
+def leverage_points(f: Fund, nb: pd.DataFrame) -> list[dict]:
+    """The fund's liabilities at each month end: in total, and what of them is borrowed money (REPO, loans) where the
+    manager's monthly report gives the lines (Freedom Finance, from 11.2023); the National Bank's file gives only the
+    total (from 01.2026). With assets / net assets and securities / net assets."""
+    from kzfunds.sources.nationalbank import STRUCT
+    from kzfunds.uk_reports import LIAB_LINES
+
+    pts = {}
+    for _, r in (nb.iterrows() if not nb.empty else []):
+        a, n = r.get("assets_kzt"), r.get("net_assets_kzt")
+        v = {k: float(r[k]) for k in STRUCT if pd.notna(r.get(k))}
+        # a sheet whose shares do not add up is broken (Standard-Еврооблигации on 01.04.2026: net assets 233 mln ₸
+        # against 4.4 bn the month before and after, shares 2 271%), as structure() skips it
+        if pd.notna(a) and pd.notna(n) and n > 0 and len(v) == len(STRUCT) and abs(sum(v.values()) - 100) <= 3:
+            day = (date.fromisoformat(str(r["report_date"])) - timedelta(days=1)).isoformat()
+            lev = float(a) / float(n)
+            pts[day] = {"date": day, "nav": float(n), "lev": lev, "secs": (v["bonds"] + v["equity"] + v["units"]) / 100 * lev,
+                        "liab": float(a) - float(n), "lines": None, "src": "Нацбанк"}
     rr = report_rows(f.id)
-    rep = rr[rr["report_date"] == st["sheet"]] if not rr.empty else rr
-    t = ""
-    if len(rep) and pd.notna(rep["repo_kzt"].iloc[0]) and rep["repo_kzt"].iloc[0] > 0:
-        r = rep.iloc[0]
-        t = (f"фонд занимает деньги через сделки РЕПО: {_ru(r['repo_kzt'] / 1e6, 0)} млн ₸ из "
-             f"{_ru(st['liab'] / 1e6, 0)} млн ₸ обязательств (отчёт УК на {day:%d.%m.%Y}). ")
-    else:
-        t = f"у фонда {_ru(st['liab'] / 1e6, 0)} млн ₸ обязательств — заёмные деньги (Нацбанк на {day:%d.%m.%Y}). "
-    cash = st["money"] / 100 * st["leverage"]
-    t += (f"Активы в {_ru(st['leverage'], 2)} раза больше СЧА, ценные бумаги — в {_ru(st['secs'], 2)} раза"
-          + (f" (остальное — в основном деньги, {_ru(st['money'], 1)}% активов)" if cash > 0.05 else "")
-          + f", поэтому изменение цен бумаг отражается на цене пая примерно в {_ru(st['secs'], 1)} раза сильнее")
-    year_ago = (day - timedelta(days=365)).isoformat()
-    path = [(d, v) for d, v in st.get("lev_path", []) if d >= year_ago]
-    if len(path) >= 2:
-        shown = [path[0]]
-        for d, v in path[1:-1]:
-            if abs(v - shown[-1][1]) >= 0.1:
-                shown.append((d, v))
-        shown.append(path[-1])
-        if len(shown) >= 2 and abs(shown[-1][1] - shown[0][1]) >= 0.1:
-            word = "растёт" if shown[-1][1] > shown[0][1] else "снижается"
-            t += (f". Плечо {word}: " + " → ".join(f"{_ru(v, 2)} на {date.fromisoformat(d):%d.%m.%Y}" for d, v in shown)
-                  + " (Нацбанк)")
-    return t
+    if not rr.empty and "assets_kzt" in rr.columns:
+        navs = db.read("uk_reports")
+        navs = ({} if navs.empty else {str(d)[:10]: float(v) for fid, d, v in
+                                       zip(navs["fund_id"], navs["report_date"], navs["net_assets_kzt"]) if fid == f.id})
+        for r in rr.to_dict("records"):
+            n = navs.get(r["report_date"])
+            if not n or pd.isna(r.get("assets_kzt")) or pd.isna(r.get("securities_kzt")):
+                continue
+            day = (date.fromisoformat(r["report_date"]) - timedelta(days=1)).isoformat()
+            liab = r["assets_kzt"] - n
+            lines = {k: float(r[k]) for k in LIAB_LINES if pd.notna(r.get(k))}
+            # the lines are used only when all are read and add up to the liabilities (assets - net assets)
+            if len(lines) != len(LIAB_LINES) or abs(sum(lines.values()) - liab) > max(1.0, 1e-6 * n):
+                lines = None
+            pts[day] = {"date": day, "nav": n, "lev": r["assets_kzt"] / n, "secs": r["securities_kzt"] / n,
+                        "liab": liab, "lines": lines, "src": "отчёт УК"}
+    # scanned reports (Halyk, Standard): kzfunds/uk_balance.csv, checked readings of the history, and the table the
+    # monthly loader adds (scan_balance.collect); the file wins for a month both hold. In the report's unit.
+    parts = []
+    path = Path(__file__).with_name("uk_balance.csv")
+    if path.exists():
+        parts.append(pd.read_csv(path, comment="#"))
+    auto = db.read("uk_balance")
+    if not auto.empty:
+        parts.append(auto)
+    ub = pd.concat(parts, ignore_index=True).drop_duplicates(["fund_id", "report_date"]) if parts else pd.DataFrame()
+    for r in (ub[ub["fund_id"] == f.id].to_dict("records") if not ub.empty else []):
+        k = 1000.0 if r["unit"] == "thousand_kzt" else 1.0
+        nav = float(r["nav"])
+        if not nav:
+            continue
+        day = (date.fromisoformat(str(r["report_date"])) - timedelta(days=1)).isoformat()
+        lines = {f"{c}_kzt": float(r.get(c) or 0) * k for c in
+                 ("unnamed_liab", "redeem", "dividends", "loans", "derivatives", "payables", "repo", "other_liab")}
+        pts[day] = {"date": day, "nav": nav * k, "lev": float(r["assets"]) / nav,
+                    "secs": float(r["securities_all"]) / nav, "liab": float(r["liab"]) * k, "lines": lines,
+                    "src": "отчёт УК", "cur": "$" if r["unit"] == "usd" else "₸"}
+    out = []
+    for d in sorted(pts):
+        p = pts[d]
+        p.setdefault("cur", "₸")
+        ln = p["lines"]
+        p["borrow"] = None if ln is None else ln["repo_kzt"] + ln["loans_kzt"]
+        out.append(p)
+    return out
+
+
+# Borrowed money (REPO, loans) shown from this share of net assets, the spell going on while it stays above the
+# second figure; liabilities whose make-up is not published (National Bank's file only) from a higher share, as
+# they can be settlements (units redeemed and not yet paid, the manager's fee) and not borrowing.
+BORROW_MIN, BORROW_END = 0.05, 0.025
+LIAB_UNKNOWN_MIN, LIAB_UNKNOWN_END = 0.10, 0.05
+SECS_SHOWN = 1.1  # securities / net assets from which the note says the unit moves more than its securities
+LIAB_NAMES = {"redeem_kzt": "выкупленные паи к оплате", "dividends_kzt": "дивиденды к выплате",
+              "derivatives_kzt": "производные инструменты", "payables_kzt": "кредиторская задолженность",
+              "other_liab_kzt": "прочие обязательства", "unnamed_liab_kzt": "обязательства без названия статьи"}
+
+
+def _range(vals, digits, scale=1.0) -> str:
+    lo, hi = min(vals) / scale, max(vals) / scale
+    return _ru(lo, digits) if round(lo, digits) == round(hi, digits) else f"{_ru(lo, digits)}–{_ru(hi, digits)}"
+
+
+def _pct(v: float) -> str:
+    return f"{_ru(v * 100, 0)}%"
+
+
+def _share(p: dict) -> tuple[float, bool]:
+    """Borrowed money / net assets where the lines are known, otherwise all liabilities / net assets."""
+    return (p["borrow"] / p["nav"], True) if p["borrow"] is not None else (p["liab"] / p["nav"], False)
+
+
+def leverage_note(f: Fund, pts: list[dict], s: pd.DataFrame | None = None, since: date | None = None) -> str | None:
+    """The fund's borrowed money now and in the past spells within the monitor's window, as a share of net assets:
+    REPO and loans where the manager's report gives the liabilities line by line, all liabilities (make-up not
+    published) where only the National Bank's file has them. Built from leverage_points only."""
+    if not pts:
+        return None
+    spells, run = [], []
+    for p in pts:
+        sh, known = _share(p)
+        lo, hi = (BORROW_END, BORROW_MIN) if known else (LIAB_UNKNOWN_END, LIAB_UNKNOWN_MIN)
+        if run and sh >= lo or sh >= hi:
+            run.append(p)
+        elif run:
+            spells.append((run, p))
+            run = []
+
+    def when(p):
+        return f"{date.fromisoformat(p['date']):%d.%m.%Y}"
+
+    def money(p, v):
+        return f"{_ru(v / 1e6, 2)} млн $" if p.get("cur") == "$" else f"{_ru(v / 1e6, 0)} млн ₸"
+
+    def what(p):
+        """The borrowed money of a month: «сделки РЕПО — 2 590 млн ₸ (67% СЧА)», with a loan."""
+        ln = p["lines"]
+        parts = []
+        if ln["repo_kzt"]:
+            parts.append(f"через сделки РЕПО — {money(p, ln['repo_kzt'])} ({_pct(ln['repo_kzt'] / p['nav'])} СЧА)")
+        if ln["loans_kzt"]:
+            parts.append(f"займ — {money(p, ln['loans_kzt'])} ({_pct(ln['loans_kzt'] / p['nav'])} СЧА; фонду "
+                         f"разрешены займы только на выкуп паёв, до 10% СЧА и до 3 месяцев)")
+        return ", ".join(parts)
+
+    def rest(p):
+        """Liabilities other than borrowing, when they are a noticeable share of net assets."""
+        ln = p["lines"]
+        o = {k: v for k, v in ln.items() if k in LIAB_NAMES and v / p["nav"] >= 0.005}
+        return ", ".join(f"{LIAB_NAMES[k]} {_ru(v / p['nav'] * 100, 1)}%" for k, v in sorted(o.items(), key=lambda x: -x[1]))
+
+    parts = []
+    if run:  # going on
+        cur = run[-1]
+        sh, known = _share(cur)
+        if known:
+            t = f"фонд занимает деньги {what(cur)} ({cur['src']} на {when(cur)})"
+            r = rest(cur)
+            if r:
+                t += f". Всего обязательств — {_pct(cur['liab'] / cur['nav'])} СЧА, кроме займов: {r}"
+        else:
+            t = f"обязательства фонда — {money(cur, cur['liab'])}, {_pct(sh)} СЧА ({cur['src']} на {when(cur)})"
+            kn = [p for p in run if p["lines"] is not None]
+            if kn:  # an earlier month of the spell has the manager's report
+                k_ = kn[-1]
+                t += (f". Из чего они состоят, Нацбанк не публикует; по отчёту УК на {when(k_)} это были сделки РЕПО — "
+                      f"{_pct(k_['lines']['repo_kzt'] / k_['nav'])} СЧА" if k_["lines"]["repo_kzt"] else
+                      f". По отчёту УК на {when(k_)} займов не было")
+            else:
+                t += (". Из чего они состоят, не публикуется: это могут быть сделки РЕПО, займ на выкуп паёв или "
+                      "расчёты (выкупленные паи к оплате, вознаграждение УК)")
+        if cur["secs"] >= SECS_SHOWN:
+            t += (f". Ценные бумаги — {_pct(cur['secs'])} СЧА, поэтому изменение их цен отражается на цене пая "
+                  f"примерно в {_ru(cur['secs'], 1)} раза сильнее")
+            if known and cur["lev"] - cur["secs"] > 0.5 * (cur["borrow"] / cur["nav"]):
+                t += " (часть заёмных денег лежит деньгами, на счетах)"
+        shown = [run[0]]
+        for p in run[1:-1]:
+            if abs(_share(p)[0] - _share(shown[-1])[0]) >= 0.10:
+                shown.append(p)
+        if run[-1] is not shown[-1]:
+            shown.append(run[-1])
+        top = max(run, key=lambda p: _share(p)[0])  # the peak of the spell is always shown
+        if all(p is not top for p in shown) and _share(top)[0] - max(_share(p)[0] for p in shown) >= 0.02:
+            shown = sorted(shown + [top], key=lambda p: p["date"])
+        if len(shown) >= 2:
+            mixed = known and any(p["lines"] is None for p in run)
+            t += (f". {'Заёмные средства' if known else 'Обязательства'} с {when(run[0])}: "
+                  + " → ".join(f"{_pct(_share(p)[0])} на {when(p)}" for p in shown) + " (доля СЧА"
+                  + (f"; до {when(next(p for p in run if p['lines'] is not None))} — все обязательства по файлу "
+                     f"Нацбанка, их состав не публикуется" if mixed else "") + ")")
+        parts.append(t[0].upper() + t[1:])
+    else:  # nothing borrowed now; other liabilities of the last month, when large
+        cur = pts[-1]
+        if cur["lines"] is not None and cur["liab"] / cur["nav"] >= BORROW_MIN:
+            parts.append(f"Займов у фонда нет; обязательства — {_pct(cur['liab'] / cur['nav'])} СЧА: {rest(cur)} "
+                         f"({cur['src']} на {when(cur)})")
+    for k, (run_, after) in enumerate(spells):
+        if since and after["date"] < since.isoformat():
+            continue
+        lead = "Раньше: " if run and len(parts) == 1 else ""  # before the first past spell, after the current one
+        a, b = date.fromisoformat(run_[0]["date"]), date.fromisoformat(run_[-1]["date"])
+        first = run_[0] is pts[0]
+        known = all(_share(p)[1] for p in run_)
+        start = (f"на {a:%d.%m.%Y}" if a == b else
+                 (f"на {a:%d.%m.%Y} (начало наших данных)" if first else f"с {a:%d.%m.%Y}") + f" по {b:%d.%m.%Y}")
+        if known:
+            repo = [p["lines"]["repo_kzt"] / p["nav"] for p in run_]
+            loans = [p["lines"]["loans_kzt"] / p["nav"] for p in run_ if p["lines"]["loans_kzt"]]
+            t = (f"{lead}{start} фонд занимал деньги"
+                 + (f" через сделки РЕПО — {_range([x * 100 for x in repo], 0)}% СЧА" if max(repo) else "")
+                 + (f", займы — до {_pct(max(loans))} СЧА" if loans else ""))
+        else:
+            t = (f"{lead}{start} обязательства фонда составляли "
+                 f"{_range([_share(p)[0] * 100 for p in run_], 0)}% СЧА")
+        sec = [p["secs"] for p in run_]
+        if max(sec) >= SECS_SHOWN:
+            t += (f"; ценные бумаги — {_range([x * 100 for x in sec], 0)}% СЧА, поэтому изменение их цен отражалось "
+                  f"на цене пая в {_range(sec, 1)} раза сильнее")
+        t += f" ({', '.join(sorted({p['src'] for p in run_}))}{'' if known else '; состав не публикуется'}). На {when(after)} "
+        t += ("займов нет" if known and after["borrow"] == 0 else
+              f"{'заёмные средства' if known else 'обязательства'} — {_pct(_share(after)[0])} СЧА")
+        if s is not None and not s.empty:
+            px = s.set_index("date")["unit_price"].sort_index()
+            ch = px.pct_change().dropna() * 100
+            nxt = spells[k + 1][0][0]["date"] if k + 1 < len(spells) else (run[0]["date"] if run else None)
+            d0 = ch[(ch.index > a.replace(day=1)) & (ch.index <= b)]
+            d1 = ch[ch.index > date.fromisoformat(after["date"])]
+            if nxt:  # after the spell: up to the next one
+                d1 = d1[d1.index <= date.fromisoformat(nxt)]
+            if len(d0) >= 60 and len(d1) >= 60:
+                t += (f". Дневные колебания цены пая (стандартное отклонение) в эти месяцы — {_ru(d0.std(), 2)}%, "
+                      f"после — {_ru(d1.std(), 2)}%")
+        parts.append(t[0].upper() + t[1:])
+    return ". ".join(x.rstrip(".") for x in parts) + "." if parts else None
 
 
 def structure(nb: pd.DataFrame) -> dict | None:
@@ -1333,10 +1512,7 @@ def structure(nb: pd.DataFrame) -> dict | None:
                 lev = float(a) / float(n)
                 # securities / net assets: what moves the unit's value (money borrowed and kept as money does not)
                 secs = (v["bonds"] + v["equity"] + v["units"]) / 100 * lev
-                path = [((date.fromisoformat(str(d)) - timedelta(days=1)).isoformat(), float(x) / float(y))
-                        for d, x, y in zip(nb["report_date"], nb["assets_kzt"], nb["net_assets_kzt"])
-                        if pd.notna(x) and pd.notna(y) and y > 0]
-                out.update(leverage=lev, secs=secs, liab=float(r.get("liabilities_kzt") or 0), lev_path=path)
+                out.update(leverage=lev, secs=secs, liab=float(r.get("liabilities_kzt") or 0))
             return out
     return None
 
@@ -1354,6 +1530,9 @@ def build() -> dict:
         divs = payouts(ctx, f, s)
         nb = ctx.nb[ctx.nb["fund_id"] == f.id].sort_values("report_date") if not ctx.nb.empty else pd.DataFrame()
         st = structure(nb)
+        lev_pts = leverage_points(f, nb)
+        if st:
+            st["lev_points"] = lev_pts
         s_ret = with_ref_prices(ctx, f, s)  # daily prices plus the manager's month-end values, for returns
         cov = ctx.cov.set_index("fund_id").loc[f.id]
         last = s.iloc[-1] if not s.empty else None
@@ -1442,6 +1621,9 @@ def build() -> dict:
                 "pay_pol": None if len(divs) else PAY_POLICY.get(f.id),
                 "pay_src": None if len(divs) else PAY_SOURCE.get(f.id),
                 "pay_now": PAY_NOW.get(f.id),
+                "lev": ({**{k: lev_pts[-1][k] for k in ("date", "lev", "secs", "liab", "nav", "src")},
+                         "repo": (lev_pts[-1]["lines"] or {}).get("repo_kzt"),
+                         "loans": (lev_pts[-1]["lines"] or {}).get("loans_kzt")} if lev_pts else None),
                 "red_disc": REDEEM_DISCOUNT.get(f.id), "red_cal": f.id in REDEEM_PRICE_CALENDAR_DAY,
                 "units_const": UNITS_CONST.get(f.id),
                 "units_m": units_m,

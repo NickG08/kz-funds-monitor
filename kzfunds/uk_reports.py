@@ -327,20 +327,57 @@ _BALANCE = {
     "cash_kzt": r"Денежные\s+средства\s+и\s+эквиваленты\s+денежных\s+средств",
     "securities_kzt": r"(?<![а-я])Ценные\s+бумаги(?!\s+(?:иностранных|международных))",
     "assets_kzt": r"Итого\s+активы",
+    # the liabilities, line by line (the form's own lines; their sum is «Итого обязательства»)
+    "redeem_kzt": r"Выкуп\s+ценных\s+бумаг\s+инвестиционного(?:\s+фонда)?",
+    "dividends_kzt": r"Дивиденды\s+к\s+выплате",
+    "loans_kzt": r"Займы\s+полученные",
+    "derivatives_kzt": r"Производные\s+финансовые\s+инструменты",
+    "payables_kzt": r"Кредиторская\s+задолженность",
+    "other_liab_kzt": r"Прочие\s+обязательства",
+    "liab_kzt": r"Итого\s+обязательства",
 }
+LIAB_LINES = ("redeem_kzt", "dividends_kzt", "loans_kzt", "derivatives_kzt", "payables_kzt", "repo_kzt",
+              "other_liab_kzt")
 
 
 def balance_lines(text: str) -> dict:
-    """Borrowing by REPO, money, securities and total assets at the end of the period, as the report prints them
-    (Freedom Finance: tenge)."""
+    """Money, securities, total assets and the liabilities line by line (REPO borrowing, loans, redemptions and
+    dividends due, payables, ...) at the end of the period, as the report prints them (Freedom Finance: tenge).
+    The form has two columns, the end of the period and its start; a cell can be empty or «-» (taken as 0), and a
+    value only in the start column is not the end's (Fixed Income on 01.08.2025: dividends due 43,6 mln ₸ at the
+    start, none at the end), so the cells are told apart by where they stand on the line: the start column begins
+    where the second figure of «Итого активы» does."""
+    lines = text.replace("\u00a0", " ").splitlines()
+    tot = next((i for i, ln in enumerate(lines) if re.search(_BALANCE["assets_kzt"], ln)), None)
+    if tot is None:
+        return {}
+    cells = list(re.finditer(r"\S+(?: \S+)*", lines[tot]))
+    nums = [c for c in cells if _readings(c.group(0))]
+    if len(nums) < 2:
+        return {}
+    col2 = nums[1].start()
     out = {}
-    t = text.replace("\u00a0", " ")
     for k, label in _BALANCE.items():
-        m = re.search(label + r"[^\d\n]*(?:\n[^\d\n]*)?\s+(\d{1,3}(?: \d{3})*(?:,\d+)?|0)(?=\s)", t)
-        if m:
-            r = _readings(m.group(1))
-            if r:
-                out[k] = r[0][0]
+        liab = k in LIAB_LINES or k == "liab_kzt"
+        rng = range(tot + 1, len(lines)) if liab else range(0, tot + 1)
+        for i in rng:
+            # the label can wrap onto the next line («Выкуп ценных бумаг инвестиционного / фонда»)
+            two = lines[i] + ("\n" + lines[i + 1] if i + 1 < len(lines) else "")
+            m = re.match(r"\s*" + label + r"(?![а-яё])", two)
+            if not m:
+                continue
+            j = i + two[:m.end()].count("\n")
+            line, start = lines[j], (m.end() - len(lines[i]) - 1 if j > i else m.end())
+            vals = [c for c in re.finditer(r"\S+(?: \S+)*", line[start:]) if c.group(0) == "-" or _readings(c.group(0))]
+            end = [c for c in vals if c.start() + start < col2]
+            if not vals and j == i and i + 1 < len(lines) and re.match(r"\s*[а-яё]", lines[i + 1]):
+                # the label's tail on the next line («денежных средств  3 164 190,55 ...»)
+                nxt = lines[i + 1]
+                vals = [c for c in re.finditer(r"\S+(?: \S+)*", nxt) if c.group(0) == "-" or _readings(c.group(0))]
+                end = [c for c in vals if c.start() < col2]
+            r = _readings(end[0].group(0)) if end and end[0].group(0) != "-" else [(0.0, 0)]
+            out[k] = r[0][0]
+            break
     return out
 
 

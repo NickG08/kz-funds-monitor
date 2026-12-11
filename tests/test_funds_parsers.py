@@ -647,17 +647,81 @@ def test_the_report_yield_is_per_annum_over_the_days_between_month_ends(monkeypa
     assert out[0]["t"].endswith("в 1 из них")
 
 
-def test_the_leverage_note_tells_the_borrowing_and_its_path(monkeypatch):
+def test_the_borrowing_note_tells_the_borrowed_money_now_and_before():
+    from kzfunds import metrics
+    from kzfunds.funds import BY_ID
+    from kzfunds.uk_reports import LIAB_LINES
+
+    def P(d, nav, repo, other=0.0, secs=1.0, loans=0.0):
+        ln = dict.fromkeys(LIAB_LINES, 0.0) | {"repo_kzt": repo, "loans_kzt": loans, "payables_kzt": other}
+        liab = repo + loans + other
+        return {"date": d, "nav": nav, "liab": liab, "lev": 1 + liab / nav, "secs": secs, "lines": ln,
+                "borrow": repo + loans, "src": "отчёт УК"}
+
+    def NB(d, nav, liab, secs=1.0):
+        return {"date": d, "nav": nav, "liab": liab, "lev": 1 + liab / nav, "secs": secs, "lines": None,
+                "borrow": None, "src": "Нацбанк"}
+
+    # Fixed Income: borrowing from 5% of net assets is a spell; 3% after a month at 0 is not
+    now = [P("2025-07-31", 100e6, 22e6, secs=1.21), P("2025-08-31", 100e6, 0.0), P("2025-09-30", 100e6, 3e6),
+           P("2025-11-30", 100e6, 10e6, secs=1.1), P("2026-04-30", 100e6, 8e6), P("2026-05-31", 100e6, 21e6),
+           P("2026-11-30", 5_200e6, 3_500e6, secs=1.63)]
+    t = metrics.leverage_note(BY_ID["ffin_fixed"], now)
+    assert t.startswith("Фонд занимает деньги через сделки РЕПО — 3 500 млн ₸ (67% СЧА) (отчёт УК на 30.11.2026)")
+    assert "Ценные бумаги — 163% СЧА" in t and "примерно в 1,6 раза сильнее" in t
+    assert "Заёмные средства с 30.11.2025: 10% на 30.11.2025 → 21% на 31.05.2026 → 67% на 30.11.2026 (доля СЧА)" in t
+    assert "Раньше: на 31.07.2025 фонд занимал деньги через сделки РЕПО — 22% СЧА" in t and "На 31.08.2025 займов нет" in t
+    # liabilities that are settlements are not borrowing
+    assert metrics.leverage_note(BY_ID["ffin_goodwill"], [P("2025-12-31", 100e6, 0.0, other=3.7e6)]) is None
+    t = metrics.leverage_note(BY_ID["ffin_goodwill"], [P("2025-12-31", 100e6, 0.0, other=6.8e6)])
+    assert t.startswith("Займов у фонда нет; обязательства — 7% СЧА: кредиторская задолженность 6,8%")
+    # the National Bank's total only: from 10%, make-up unknown
+    assert metrics.leverage_note(BY_ID["std_euro"], [NB("2026-10-31", 100e6, 8e6)]) is None
+    t = metrics.leverage_note(BY_ID["std_euro"], [NB("2025-12-31", 100e6, 24e6), NB("2026-10-31", 100e6, 13e6)])
+    assert t.startswith("Обязательства фонда — 13 млн ₸, 13% СЧА (Нацбанк на 31.10.2026). Из чего они состоят, не публикуется")
+    assert "Обязательства с 31.12.2025: 24% на 31.12.2025 → 13% на 31.10.2026 (доля СЧА)" in t
+
+
+def test_the_balance_lines_are_read_from_the_end_column():
+    from kzfunds.uk_reports import balance_lines
+
+    t = """Итого активы                         7 391 581 995,65   7 142 590 858,99
+Обязательства
+Выкуп ценных бумаг инвестиционного
+фонда
+Дивиденды к выплате                                     43 550 822,70
+Займы полученные
+Производные финансовые инструменты   -                  0
+Кредиторская задолженность           9 855 383,40       9 328 900,76
+Обязательства по операциям "РЕПО"    1 344 494 655,44   1 326 485 597,68
+Прочие обязательства                 0                  0
+Итого обязательства                  1 354 350 038,84   1 379 365 321,14
+"""
+    b = balance_lines(t)
+    assert b["dividends_kzt"] == 0 and b["redeem_kzt"] == 0 and b["loans_kzt"] == 0 and b["derivatives_kzt"] == 0
+    assert b["payables_kzt"] == 9_855_383.40 and b["repo_kzt"] == 1_344_494_655.44 and b["liab_kzt"] == 1_354_350_038.84
+
+
+def test_the_scanned_reports_give_the_repo_of_halyk_and_standard():
+    import pandas as pd
     from kzfunds import metrics
     from kzfunds.funds import BY_ID
 
-    st = {"date": "2026-10-31", "sheet": "2026-11-01", "bonds": 83.95, "equity": 0.0, "units": 0.0, "money": 15.55,
-          "other": 0.5, "leverage": 1.6935, "secs": 0.8395 * 1.6935, "liab": 3_606_836_640.0,
-          "lev_path": [("2025-12-31", 1.09), ("2026-04-30", 1.09), ("2026-05-31", 1.21), ("2026-06-30", 1.20),
-                       ("2026-09-30", 1.37), ("2026-10-31", 1.6935)]}
-    rows = pd.DataFrame([{"fund_id": "ffin_fixed", "report_date": "2026-11-01", "repo_kzt": 3_596_090_760.96}])
-    monkeypatch.setattr(metrics, "report_rows", lambda fid: rows)
-    t = metrics.leverage_note(BY_ID["ffin_fixed"], st)
-    assert "РЕПО: 3 596 млн ₸ из 3 607 млн ₸" in t and "ценные бумаги — в 1,42 раза" in t
-    assert "примерно в 1,4 раза сильнее" in t
-    assert t.endswith("1,09 на 31.12.2025 → 1,21 на 31.05.2026 → 1,37 на 30.09.2026 → 1,69 на 31.10.2026 (Нацбанк)")
+    pts = {p["date"]: p for p in metrics.leverage_points(BY_ID["halyk_val"], pd.DataFrame())}
+    p = pts["2026-11-30"]
+    assert p["lines"]["repo_kzt"] == 1_321_345_000 and round(p["borrow"] / p["nav"], 3) == 0.133
+    assert pts["2026-10-31"]["liab"] == 1_895_455_000
+    p = {p["date"]: p for p in metrics.leverage_points(BY_ID["std_euro"], pd.DataFrame())}["2026-09-30"]
+    assert p["cur"] == "$" and round(p["borrow"] / p["nav"], 4) == 0.1143
+
+
+def test_a_scanned_figure_and_a_report_date_are_read():
+    from kzfunds.scan_balance import _date_of, _figure, halyk_urls
+
+    assert _figure("11 207 140") == 11_207_140 and _figure("16 146 552,29") == 16_146_552.29
+    assert _figure("-") == 0 and _figure(", 150") == 150 and _figure("14.297 225") == 14_297_225
+    assert _figure("о") is None
+    assert _date_of("https://stdi.kz/downloads/files/IPIF_01_12_2026.pdf") == "2026-12-01"
+    assert _date_of("x/IPIF_Evroobligacii_otchet_po_fondu_ot_1_oktyabrya_2026g.pdf") == "2026-10-01"
+    assert _date_of("x/20-Otchet-po-fondu-na-010625-ipif6.pdf") == "2025-06-01"
+    assert halyk_urls("halyk_global", "2024-01-01")[-1].endswith("pif-reports/report_010124_global.pdf")

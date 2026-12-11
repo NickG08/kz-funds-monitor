@@ -1,0 +1,237 @@
+# The balance of the managers' monthly reports that are scans (the regulator's form «Стоимость и состав активов и
+# обязательств»): Halyk Finance (5 funds, from 09.2023) and ИК Standard (Standard-Еврооблигации, from 03.2024).
+# Read 11.12.2026 by OCR (kzfunds/scan_balance.py) and taken only where the column checks: the asset lines add up to
+# «Итого активы», the liability lines to «Итого обязательства», assets - liabilities = «Итого чистые активы». A month
+# end is printed twice, in its report's column «на конец» and in the next report's «на начало»: where both read, they
+# agree in all 189 cases (Standard 31.03.2026 differs between the two reports - see its source). The net assets agree
+# with the National Bank's file in all 62 months it has (Standard at the rate of the month end) but Standard
+# 31.03.2026, where the National Bank's row is broken. Not read: Halyk Global 31.07.2026, KZ-Облигации 31.12.2023
+# and 28.02.2026, Перспективные 28.02.2026 (no REPO in any month of these funds).
+# The reports, found 11.12.2026 (the funds' pages link only the latest): halykfinance.kz/download/files/pif-reports/,
+# .../downloads/files/pif-docs/ and .../pif-docs/reports/; stdi.kz/downloads/files/Funds/Standard-Evroobligacii/.
+# report_date: the report's date (the day after the month end). unit: thousand_kzt, usd (the fund's currency).
+# unnamed_liab: a figure ИК Standard prints on the heading row «Обязательства» itself (part of the total).
+fund_id,report_date,unit,cash,securities_all,assets,unnamed_liab,redeem,dividends,loans,derivatives,payables,repo,other_liab,liab,nav,source
+halyk_bal,2023-10-01,thousand_kzt,16428.0,6384209.0,6402260.0,0.0,0,0.0,0,0,21967.0,0.0,0.0,21967.0,6380293.0,https://halykfinance.kz/download/files/pif-reports/report_011123_balance.pdf (графа «на начало»)
+halyk_bal,2023-11-01,thousand_kzt,138048.0,6026304.0,6172085.0,0.0,0,0.0,0,0,15105.0,0.0,0.0,15105.0,6156980.0,https://halykfinance.kz/download/files/pif-reports/report_011123_balance.pdf
+halyk_bal,2023-12-01,thousand_kzt,106185.0,6113443.0,6221671.0,0.0,0,0.0,0,0,25476.0,0.0,0.0,25476.0,6196195.0,https://halykfinance.kz/download/files/pif-reports/report_011223_balance.pdf
+halyk_bal,2024-01-01,thousand_kzt,36594.0,6321561.0,6361385.0,0.0,0,0.0,0,0,37376.0,0.0,0.0,37376.0,6324009.0,https://halykfinance.kz/download/files/pif-reports/report_010124_balance.pdf
+halyk_bal,2024-02-01,thousand_kzt,536182.0,5362622.0,5901419.0,0.0,0,0.0,0,0,5768.0,0.0,0.0,5768.0,5895651.0,https://halykfinance.kz/download/files/pif-reports/report_010224_balance.pdf
+halyk_bal,2024-03-01,thousand_kzt,485546.0,5478629.0,5964404.0,0.0,0,0.0,0,0,6395.0,0.0,0.0,6395.0,5958009.0,https://halykfinance.kz/download/files/pif-reports/report_010324_balance.pdf
+halyk_bal,2024-04-01,thousand_kzt,148437.0,5837264.0,5985928.0,0.0,0,0.0,0,0,11325.0,0.0,0.0,11325.0,5974603.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_balance.pdf
+halyk_bal,2024-05-01,thousand_kzt,391157.0,5459439.0,5857875.0,0.0,0,0.0,0,0,8611.0,0.0,0.0,8611.0,5849264.0,https://halykfinance.kz/download/files/pif-reports/report_01052024_balance.pdf
+halyk_bal,2024-06-01,thousand_kzt,418253.0,5581378.0,6012242.0,0.0,0,0.0,0,0,13125.0,0.0,0.0,13125.0,5999117.0,https://halykfinance.kz/download/files/pif-reports/report_01062024_balance.pdf
+halyk_bal,2024-07-01,thousand_kzt,624789.0,5744932.0,6382576.0,0.0,0,0.0,0,0,17527.0,0.0,0.0,17527.0,6365049.0,https://halykfinance.kz/download/files/pif-reports/report_01072024_balance.pdf
+halyk_bal,2024-08-01,thousand_kzt,352944.0,6017697.0,6373409.0,0.0,0,0.0,0,0,19770.0,0.0,0.0,19770.0,6353639.0,https://halykfinance.kz/download/files/pif-reports/report_01082024_balance.pdf
+halyk_bal,2024-09-01,thousand_kzt,51922.0,6468443.0,6520610.0,0.0,0,0.0,0,0,25752.0,0.0,0.0,25752.0,6494858.0,https://halykfinance.kz/download/files/pif-reports/report_01092024_balance.pdf
+halyk_bal,2024-10-01,thousand_kzt,110086.0,6525402.0,6645699.0,0.0,0,0.0,0,0,32478.0,0.0,0.0,32478.0,6613221.0,https://halykfinance.kz/download/files/pif-reports/report_01102024_balance.pdf
+halyk_bal,2024-11-01,thousand_kzt,403120.0,6161514.0,6564882.0,0.0,0,0.0,0,0,33453.0,0.0,0.0,33453.0,6531429.0,https://halykfinance.kz/download/files/pif-reports/report_01112024_balance.pdf
+halyk_bal,2024-12-01,thousand_kzt,415398.0,6605884.0,7023031.0,0.0,0,0.0,0,0,41463.0,0.0,0.0,41463.0,6981568.0,https://halykfinance.kz/download/files/pif-reports/report_01122024_balance.pdf
+halyk_bal,2025-01-01,thousand_kzt,27189.0,6961216.0,6993297.0,0.0,0,0.0,0,0,29889.0,0.0,0.0,29889.0,6963408.0,https://halykfinance.kz/download/files/pif-reports/report_01012025_balance.pdf
+halyk_bal,2025-02-01,thousand_kzt,441589.0,6584150.0,7026002.0,0.0,0,0.0,0,0,16974.0,0.0,0.0,16974.0,7009028.0,https://halykfinance.kz/download/files/pif-reports/report_01022025_balance.pdf
+halyk_bal,2025-03-01,thousand_kzt,1009907.0,5812114.0,6822275.0,0.0,0,0.0,0,0,20471.0,0.0,0.0,20471.0,6801804.0,https://halykfinance.kz/download/files/pif-reports/report_01032025_balance.pdf
+halyk_bal,2025-04-01,thousand_kzt,1180169.0,5638465.0,6828532.0,0.0,0,0.0,0,0,14794.0,0.0,0.0,14794.0,6813738.0,https://halykfinance.kz/download/files/pif-reports/report_01042025_balance.pdf
+halyk_bal,2025-05-01,thousand_kzt,58402.0,5189085.0,5256370.0,0.0,0,0.0,0,0,12266.0,0.0,0.0,12266.0,5244104.0,https://halykfinance.kz/download/files/pif-reports/report_01052025_balance.pdf
+halyk_bal,2025-06-01,thousand_kzt,278160.0,5240081.0,5518500.0,0.0,0,0.0,0,0,27167.0,0.0,0.0,27167.0,5491333.0,https://halykfinance.kz/download/files/pif-reports/report_01062025_balance.pdf
+halyk_bal,2025-07-01,thousand_kzt,946975.0,4815572.0,5788836.0,0.0,0,0.0,0,0,37254.0,0.0,0.0,37254.0,5751582.0,https://halykfinance.kz/download/files/pif-reports/report_01072025_balance.pdf
+halyk_bal,2025-08-01,thousand_kzt,498543.0,5595147.0,6107267.0,0.0,0,0.0,0,0,46768.0,0.0,0.0,46768.0,6060499.0,https://halykfinance.kz/download/files/pif-reports/report_01082025_balance.pdf
+halyk_bal,2025-09-01,thousand_kzt,601924.0,5560371.0,6163104.0,0.0,0,0.0,0,0,48805.0,0.0,0.0,48805.0,6114299.0,https://halykfinance.kz/download/files/pif-reports/report_01092025_balance.pdf
+halyk_bal,2025-10-01,thousand_kzt,285372.0,6045747.0,6342790.0,0.0,0,0.0,0,0,53409.0,0.0,0.0,53409.0,6289381.0,https://halykfinance.kz/download/files/pif-reports/report_01102025_balance.pdf
+halyk_bal,2025-11-01,thousand_kzt,307807.0,5566063.0,6100474.0,0.0,0,0.0,0,0,52934.0,0.0,0.0,52934.0,6047540.0,https://halykfinance.kz/download/files/pif-reports/report_01112025_balance.pdf
+halyk_bal,2025-12-01,thousand_kzt,160699.0,5805662.0,5976125.0,0.0,0,0.0,0,0,56169.0,0.0,0.0,56169.0,5919956.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_balance.pdf
+halyk_bal,2026-01-01,thousand_kzt,457480.0,5561723.0,6019460.0,0.0,0,0.0,0,0,57949.0,0.0,0.0,57949.0,5961511.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_balance.pdf
+halyk_bal,2026-02-01,thousand_kzt,554850.0,5633206.0,6188310.0,0.0,0,0.0,0,0,7297.0,0.0,0.0,7297.0,6181013.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_balance.pdf
+halyk_bal,2026-03-01,thousand_kzt,232867.0,6077872.0,6311142.0,0.0,0,0.0,0,0,7495.0,0.0,0.0,7495.0,6303647.0,https://halykfinance.kz/download/files/pif-reports/report_01032026_balance.pdf
+halyk_bal,2026-04-01,thousand_kzt,298295.0,5532470.0,5935380.0,0.0,0,0.0,0,0,3143.0,0.0,0.0,3143.0,5932237.0,https://halykfinance.kz/download/files/pif-reports/report_01042026_balance.pdf
+halyk_bal,2026-05-01,thousand_kzt,177592.0,5587951.0,5773569.0,0.0,0,0.0,0,0,32499.0,0.0,0.0,32499.0,5741070.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_balance.pdf
+halyk_bal,2026-06-01,thousand_kzt,453473.0,5684245.0,6146269.0,0.0,0,0.0,0,0,14351.0,0.0,0.0,14351.0,6131918.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_balance.pdf
+halyk_bal,2026-07-01,thousand_kzt,836809.0,4973824.0,5811767.0,0.0,0,0.0,0,0,3491.0,0.0,0.0,3491.0,5808276.0,https://halykfinance.kz/download/files/pif-reports/report_01072026_balance.pdf
+halyk_bal,2026-08-01,thousand_kzt,392020.0,5734593.0,6126885.0,0.0,0,0.0,0,0,11606.0,0.0,0.0,11606.0,6115279.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_balance.pdf (графа «на начало»)
+halyk_bal,2026-09-01,thousand_kzt,207118.0,6119316.0,6327588.0,0.0,0,0.0,0,0,27769.0,0.0,0.0,27769.0,6299819.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_balance.pdf
+halyk_bal,2026-10-01,thousand_kzt,359665.0,5663164.0,6027718.0,0.0,0,0.0,0,0,12181.0,0.0,0.0,12181.0,6015537.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_balance.pdf (графа «на начало»)
+halyk_bal,2026-11-01,thousand_kzt,957440.0,4826486.0,5995492.0,0.0,0,0.0,0,0,3639.0,0.0,0.0,3639.0,5991853.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_balance.pdf
+halyk_bal,2026-12-01,thousand_kzt,585558.0,5307310.0,5900927.0,0.0,0,0.0,0,0,2929.0,0.0,0.0,2929.0,5897998.0,https://halykfinance.kz/downloads/files/pif-docs/reports/pif-docs_reports_report_01122026_balance50-50.pdf
+halyk_global,2023-10-01,thousand_kzt,39318.0,318789.0,358107.0,0.0,0,0.0,0,0,372.0,0.0,0.0,372.0,357735.0,https://halykfinance.kz/download/files/pif-reports/report_01112023_global.pdf (графа «на начало»)
+halyk_global,2023-11-01,thousand_kzt,39383.0,305546.0,345179.0,0.0,0,0.0,0,0,373.0,0.0,0.0,373.0,344806.0,https://halykfinance.kz/download/files/pif-reports/report_01122023_global.pdf (графа «на начало»)
+halyk_global,2023-12-01,thousand_kzt,35297.0,322703.0,358212.0,0.0,0,0.0,0,0,380.0,0.0,0.0,380.0,357832.0,https://halykfinance.kz/download/files/pif-reports/report_01122023_global.pdf
+halyk_global,2024-01-01,thousand_kzt,21363.0,344418.0,365894.0,0.0,0,0.0,0,0,410.0,0.0,0.0,410.0,365484.0,https://halykfinance.kz/download/files/pif-reports/report_01012024_global.pdf
+halyk_global,2024-02-01,thousand_kzt,25044.0,331601.0,356883.0,0.0,0,0.0,0,0,746.0,0.0,0.0,746.0,356137.0,https://halykfinance.kz/download/files/pif-reports/report_01022024_global.pdf
+halyk_global,2024-03-01,thousand_kzt,51759.0,164030.0,215933.0,0.0,0,45634.0,0,0,247.0,0.0,0.0,45881.0,170052.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_global.pdf (графа «на начало»)
+halyk_global,2024-04-01,thousand_kzt,13369.0,164579.0,177997.0,0.0,0,0.0,0,0,239.0,0.0,0.0,239.0,177758.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_global.pdf
+halyk_global,2024-05-01,thousand_kzt,43506.0,131669.0,175175.0,0.0,0,0.0,0,0,301.0,0.0,0.0,301.0,174874.0,https://halykfinance.kz/download/files/pif-reports/report_01052024_global.pdf
+halyk_global,2024-06-01,thousand_kzt,24936.0,151915.0,177433.0,0.0,0,0.0,0,0,353.0,0.0,0.0,353.0,177080.0,https://halykfinance.kz/download/files/pif-reports/report_01062024_global.pdf
+halyk_global,2024-07-01,thousand_kzt,15735.0,170625.0,186968.0,0.0,0,0.0,0,0,233.0,0.0,0.0,233.0,186735.0,https://halykfinance.kz/download/files/pif-reports/report_01072024_global.pdf
+halyk_global,2024-08-01,thousand_kzt,35591.0,153832.0,189423.0,0.0,0,0.0,0,0,178.0,0.0,0.0,178.0,189245.0,https://halykfinance.kz/download/files/pif-reports/report_01082024_global.pdf
+halyk_global,2024-09-01,thousand_kzt,769.0,193289.0,194093.0,0.0,0,0.0,0,0,195.0,0.0,0.0,195.0,193898.0,https://halykfinance.kz/download/files/pif-reports/report_01092024_global.pdf
+halyk_global,2024-10-01,thousand_kzt,19284.0,176636.0,196235.0,0.0,0,0.0,0,0,182.0,0.0,0.0,182.0,196053.0,https://halykfinance.kz/download/files/pif-reports/report_01102024_global.pdf
+halyk_global,2024-11-01,thousand_kzt,46167.0,152714.0,198881.0,0.0,0,0.0,0,0,362.0,0.0,0.0,362.0,198519.0,https://halykfinance.kz/download/files/pif-reports/report_01112024_global.pdf
+halyk_global,2024-12-01,thousand_kzt,14602.0,201140.0,215779.0,0.0,0,0.0,0,0,220.0,0.0,0.0,220.0,215559.0,https://halykfinance.kz/download/files/pif-reports/report_01122024_global.pdf
+halyk_global,2025-01-01,thousand_kzt,15627.0,196409.0,212377.0,0.0,0,0.0,0,0,196.0,0.0,0.0,196.0,212181.0,https://halykfinance.kz/download/files/pif-reports/report_01012025_global.pdf
+halyk_global,2025-02-01,thousand_kzt,23785.0,193596.0,217381.0,0.0,0,0.0,0,0,433.0,0.0,0.0,433.0,216948.0,https://halykfinance.kz/download/files/pif-reports/report_01022025_global.pdf
+halyk_global,2025-03-01,thousand_kzt,18439.0,188782.0,207257.0,0.0,0,0.0,0,0,731.0,0.0,0.0,731.0,206526.0,https://halykfinance.kz/download/files/pif-reports/report_01032025_global.pdf
+halyk_global,2025-04-01,thousand_kzt,16152.0,187060.0,203541.0,0.0,0,0.0,0,0,191.0,0.0,0.0,191.0,203350.0,https://halykfinance.kz/download/files/pif-reports/report_01042025_global.pdf
+halyk_global,2025-05-01,thousand_kzt,19932.0,184965.0,205260.0,0.0,0,0.0,0,0,178.0,0.0,0.0,178.0,205082.0,https://halykfinance.kz/download/files/pif-reports/report_01052025_global.pdf
+halyk_global,2025-06-01,thousand_kzt,13505.0,201290.0,214795.0,0.0,0,0.0,0,0,204.0,0.0,0.0,204.0,214591.0,https://halykfinance.kz/download/files/pif-reports/report_01062025_global.pdf
+halyk_global,2025-07-01,thousand_kzt,19620.0,206130.0,227231.0,0.0,0,0.0,0,0,212.0,0.0,0.0,212.0,227019.0,https://halykfinance.kz/download/files/pif-reports/report_01072025_global.pdf
+halyk_global,2025-08-01,thousand_kzt,4165.0,188551.0,241530.0,0.0,0,0.0,0,0,454.0,0.0,0.0,454.0,241076.0,https://halykfinance.kz/download/files/pif-reports/report_01082025_global.pdf
+halyk_global,2025-09-01,thousand_kzt,18675.0,208710.0,227408.0,0.0,0,0.0,0,0,226.0,0.0,0.0,226.0,227182.0,https://halykfinance.kz/download/files/pif-reports/report_01092025_global.pdf
+halyk_global,2025-10-01,thousand_kzt,9272.0,224871.0,234566.0,0.0,0,0.0,0,0,343.0,0.0,0.0,343.0,234223.0,https://halykfinance.kz/download/files/pif-reports/report_01102025_global.pdf
+halyk_global,2025-11-01,thousand_kzt,5397.0,222134.0,227887.0,0.0,0,0.0,0,0,379.0,0.0,0.0,379.0,227508.0,https://halykfinance.kz/download/files/pif-reports/report_01112025_global.pdf
+halyk_global,2025-12-01,thousand_kzt,25378.0,196867.0,222267.0,0.0,0,0.0,0,0,309.0,0.0,0.0,309.0,221958.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_global.pdf
+halyk_global,2026-01-01,thousand_kzt,9020.0,211200.0,220220.0,0.0,0,0.0,0,0,278.0,0.0,0.0,278.0,219942.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_global.pdf
+halyk_global,2026-02-01,thousand_kzt,20962.0,176171.0,197133.0,0.0,0,0.0,0,0,3839.0,0.0,0.0,3839.0,193294.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_global.pdf
+halyk_global,2026-03-01,thousand_kzt,36638.0,155834.0,192481.0,0.0,0,0.0,0,0,202.0,0.0,0.0,202.0,192279.0,https://halykfinance.kz/download/files/pif-reports/report_01032026_global.pdf
+halyk_global,2026-04-01,thousand_kzt,8980.0,170875.0,180142.0,0.0,0,0.0,0,0,194.0,0.0,0.0,194.0,179948.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_global.pdf (графа «на начало»)
+halyk_global,2026-05-01,thousand_kzt,52934.0,150236.0,203481.0,0.0,0,0.0,0,0,24922.0,0.0,0.0,24922.0,178559.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_global.pdf
+halyk_global,2026-06-01,thousand_kzt,14398.0,203954.0,218371.0,0.0,0,0.0,0,0,195.0,0.0,0.0,195.0,218176.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_global.pdf
+halyk_global,2026-07-01,thousand_kzt,6713.0,198348.0,205120.0,0.0,0,0.0,0,0,499.0,0.0,0.0,499.0,204621.0,https://halykfinance.kz/download/files/pif-reports/report_01072026_global.pdf
+halyk_global,2026-09-01,thousand_kzt,7255.0,159126.0,166760.0,0.0,0,0.0,0,0,175.0,0.0,0.0,175.0,166585.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_global.pdf
+halyk_global,2026-10-01,thousand_kzt,30173.0,133820.0,164264.0,0.0,0,0.0,0,0,169.0,0.0,0.0,169.0,164095.0,https://halykfinance.kz/downloads/files/pif-docs/report_01102026_global.pdf
+halyk_global,2026-11-01,thousand_kzt,7214.0,141744.0,157391.0,0.0,0,0.0,0,0,519.0,0.0,0.0,519.0,156872.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_global.pdf
+halyk_global,2026-12-01,thousand_kzt,45597.0,105810.0,151419.0,0.0,0,0.0,0,0,150.0,0.0,0.0,150.0,151269.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026_bolashaq.pdf
+halyk_kzbonds,2023-12-01,thousand_kzt,3400.0,0.0,3400.0,0.0,0,0.0,0,0,100.0,0.0,0.0,100.0,3300.0,https://halykfinance.kz/download/files/pif-reports/report_01012024_tenge.pdf (графа «на начало»)
+halyk_kzbonds,2024-02-01,thousand_kzt,160.0,0.0,10170.0,0.0,0,0.0,0,0,162.0,0.0,0.0,162.0,10008.0,https://halykfinance.kz/download/files/pif-reports/report_010224_tenge.pdf
+halyk_kzbonds,2024-03-01,thousand_kzt,2895.0,7648.0,10543.0,0.0,0,0.0,0,0,68.0,0.0,0.0,68.0,10475.0,https://halykfinance.kz/download/files/pif-reports/report_010324_tenge.pdf
+halyk_kzbonds,2024-04-01,thousand_kzt,99.0,8626.0,11626.0,0.0,0,0.0,0,0,73.0,0.0,0.0,73.0,11553.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_tenge.pdf
+halyk_kzbonds,2024-05-01,thousand_kzt,1423.0,10304.0,14736.0,0.0,0,0.0,0,0,119.0,0.0,0.0,119.0,14617.0,https://halykfinance.kz/download/files/pif-reports/report_01052024_tenge.pdf
+halyk_kzbonds,2024-06-01,thousand_kzt,2279.0,12578.0,14925.0,0.0,0,0.0,0,0,64.0,0.0,0.0,64.0,14861.0,https://halykfinance.kz/download/files/pif-reports/report_01062024_tenge.pdf
+halyk_kzbonds,2024-07-01,thousand_kzt,2014.0,10741.0,14623.0,0.0,0,0.0,0,0,88.0,0.0,0.0,88.0,14535.0,https://halykfinance.kz/download/files/pif-reports/report_01072024_tenge.pdf
+halyk_kzbonds,2024-08-01,thousand_kzt,1862.0,12613.0,14599.0,0.0,0,0.0,0,0,64.0,0.0,0.0,64.0,14535.0,https://halykfinance.kz/download/files/pif-reports/report_01082024_tenge.pdf
+halyk_kzbonds,2024-09-01,thousand_kzt,2305.0,12452.0,14757.0,0.0,0,0.0,0,0,126.0,0.0,0.0,126.0,14631.0,https://halykfinance.kz/download/files/pif-reports/report_01092024_tenge.pdf
+halyk_kzbonds,2024-10-01,thousand_kzt,4371.0,13646.0,18017.0,0.0,0,0.0,0,0,1121.0,0.0,0.0,1121.0,16896.0,https://halykfinance.kz/download/files/pif-reports/report_01102024_tenge.pdf
+halyk_kzbonds,2024-11-01,thousand_kzt,1657.0,15596.0,23260.0,0.0,0,0.0,0,0,115.0,0.0,0.0,115.0,23145.0,https://halykfinance.kz/download/files/pif-reports/report_01112024_tenge.pdf
+halyk_kzbonds,2024-12-01,thousand_kzt,1261.0,17633.0,24410.0,0.0,0,0.0,0,0,125.0,0.0,0.0,125.0,24285.0,https://halykfinance.kz/download/files/pif-reports/report_01122024_tenge.pdf
+halyk_kzbonds,2025-01-01,thousand_kzt,610.0,15524.0,26190.0,0.0,0,0.0,0,0,267.0,0.0,0.0,267.0,25923.0,https://halykfinance.kz/download/files/pif-reports/report_01012025_tenge.pdf
+halyk_kzbonds,2025-02-01,thousand_kzt,425.0,18082.0,26638.0,0.0,0,0.0,0,0,162.0,0.0,0.0,162.0,26476.0,https://halykfinance.kz/download/files/pif-reports/report_01022025_tenge.pdf
+halyk_kzbonds,2025-03-01,thousand_kzt,2325.0,22046.0,26021.0,0.0,0,0.0,0,0,362.0,0.0,0.0,362.0,25659.0,https://halykfinance.kz/download/files/pif-reports/report_01032025_tenge.pdf
+halyk_kzbonds,2025-04-01,thousand_kzt,164.0,22173.0,26117.0,0.0,0,0.0,0,0,62.0,0.0,0.0,62.0,26055.0,https://halykfinance.kz/download/files/pif-reports/report_01042025_tenge.pdf
+halyk_kzbonds,2025-05-01,thousand_kzt,115.0,22097.0,26372.0,0.0,0,0.0,0,0,65.0,0.0,0.0,65.0,26307.0,https://halykfinance.kz/download/files/pif-reports/report_01052025_tenge.pdf
+halyk_kzbonds,2025-06-01,thousand_kzt,6527.0,22074.0,30610.0,0.0,0,0.0,0,0,168.0,0.0,0.0,168.0,30442.0,https://halykfinance.kz/download/files/pif-reports/report_01062025_tenge.pdf
+halyk_kzbonds,2025-07-01,thousand_kzt,905.0,25888.0,29798.0,0.0,0,0.0,0,0,65.0,0.0,0.0,65.0,29733.0,https://halykfinance.kz/download/files/pif-reports/report_01072025_tenge.pdf
+halyk_kzbonds,2025-08-01,thousand_kzt,447.0,26111.0,30540.0,0.0,0,0.0,0,0,164.0,0.0,0.0,164.0,30376.0,https://halykfinance.kz/download/files/pif-reports/report_01082025_tenge.pdf
+halyk_kzbonds,2025-09-01,thousand_kzt,2106.0,13956.0,16198.0,0.0,0,0.0,0,0,153.0,0.0,0.0,153.0,16045.0,https://halykfinance.kz/download/files/pif-reports/report_01092025_tenge.pdf
+halyk_kzbonds,2025-10-01,thousand_kzt,189.0,14108.0,16298.0,0.0,0,0.0,0,0,62.0,0.0,0.0,62.0,16236.0,https://halykfinance.kz/download/files/pif-reports/report_01102025_tenge.pdf
+halyk_kzbonds,2025-11-01,thousand_kzt,280.0,14175.0,16458.0,0.0,0,0.0,0,0,80.0,0.0,0.0,80.0,16378.0,https://halykfinance.kz/download/files/pif-reports/report_01112025_tenge.pdf
+halyk_kzbonds,2025-12-01,thousand_kzt,113.0,14068.0,16654.0,0.0,0,0.0,0,0,112.0,0.0,0.0,112.0,16542.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_tenge.pdf
+halyk_kzbonds,2026-01-01,thousand_kzt,141.0,14072.0,16820.0,0.0,0,0.0,0,0,64.0,0.0,0.0,64.0,16756.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_tenge.pdf
+halyk_kzbonds,2026-02-01,thousand_kzt,917.0,14015.0,16944.0,0.0,0,0.0,0,0,112.0,0.0,0.0,112.0,16832.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_tenge.pdf
+halyk_kzbonds,2026-04-01,thousand_kzt,640.0,14488.0,17147.0,0.0,0,0.0,0,0,62.0,0.0,0.0,62.0,17085.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_tenge.pdf (графа «на начало»)
+halyk_kzbonds,2026-05-01,thousand_kzt,603.0,14481.0,17083.0,0.0,0,0.0,0,0,65.0,0.0,0.0,65.0,17018.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_tenge.pdf
+halyk_kzbonds,2026-06-01,thousand_kzt,327.0,11368.0,17344.0,0.0,0,0.0,0,0,66.0,0.0,0.0,66.0,17278.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_tenge.pdf
+halyk_kzbonds,2026-07-01,thousand_kzt,2530.0,10390.0,13923.0,0.0,0,0.0,0,0,80.0,0.0,0.0,80.0,13843.0,https://halykfinance.kz/downloads/files/pif-docs/report_01082026_tenge.pdf (графа «на начало»)
+halyk_kzbonds,2026-08-01,thousand_kzt,931.0,11372.0,14306.0,0.0,0,0.0,0,0,265.0,0.0,0.0,265.0,14041.0,https://halykfinance.kz/downloads/files/pif-docs/report_01082026_tenge.pdf
+halyk_kzbonds,2026-09-01,thousand_kzt,80.0,11342.0,14317.0,0.0,0,0.0,0,0,82.0,0.0,0.0,82.0,14235.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_tenge.pdf
+halyk_kzbonds,2026-10-01,thousand_kzt,294.0,11553.0,14566.0,0.0,0,0.0,0,0,85.0,0.0,0.0,85.0,14481.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_tenge.pdf (графа «на начало»)
+halyk_kzbonds,2026-11-01,thousand_kzt,553.0,11717.0,15001.0,0.0,0,0.0,0,0,84.0,0.0,0.0,84.0,14917.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_tenge.pdf
+halyk_kzbonds,2026-12-01,thousand_kzt,398.0,9644.0,13879.0,0.0,0,0.0,0,0,86.0,0.0,0.0,86.0,13793.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026_KZbonds.pdf
+halyk_persp,2023-10-01,thousand_kzt,163858.0,5497156.0,5667204.0,0.0,0,0.0,0,0,24071.0,0.0,0.0,24071.0,5643133.0,https://halykfinance.kz/download/files/pif-reports/report_011123_perspective.pdf (графа «на начало»)
+halyk_persp,2023-11-01,thousand_kzt,286451.0,5040322.0,5336250.0,0.0,0,0.0,0,0,14782.0,0.0,0.0,14782.0,5321468.0,https://halykfinance.kz/download/files/pif-reports/report_011123_perspective.pdf
+halyk_persp,2023-12-01,thousand_kzt,494897.0,4892915.0,5394493.0,0.0,0,0.0,0,0,26837.0,0.0,0.0,26837.0,5367656.0,https://halykfinance.kz/download/files/pif-reports/report_011223_perspective.pdf
+halyk_persp,2024-01-01,thousand_kzt,55222.0,5471541.0,5534854.0,0.0,0,0.0,0,0,39858.0,0.0,0.0,39858.0,5494996.0,https://halykfinance.kz/download/files/pif-reports/report_010224_perspective.pdf (графа «на начало»)
+halyk_persp,2024-02-01,thousand_kzt,581380.0,4763417.0,5350978.0,0.0,0,0.0,0,0,4015.0,0.0,0.0,4015.0,5346963.0,https://halykfinance.kz/download/files/pif-reports/report_010224_perspective.pdf
+halyk_persp,2024-03-01,thousand_kzt,653368.0,4760650.0,5421638.0,0.0,0,0.0,0,0,4758.0,0.0,0.0,4758.0,5416880.0,https://halykfinance.kz/download/files/pif-reports/report_010324_perspective.pdf
+halyk_persp,2024-04-01,thousand_kzt,137685.0,5409600.0,5552298.0,0.0,0,0.0,0,0,17093.0,0.0,0.0,17093.0,5535205.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_perspective.pdf
+halyk_persp,2024-05-01,thousand_kzt,269743.0,5104130.0,5382793.0,0.0,0,0.0,0,0,10504.0,0.0,0.0,10504.0,5372289.0,https://halykfinance.kz/download/files/pif-reports/report_01062024_perspective.pdf (графа «на начало»)
+halyk_persp,2024-06-01,thousand_kzt,807633.0,4740322.0,5569864.0,0.0,0,0.0,0,0,15729.0,0.0,0.0,15729.0,5554135.0,https://halykfinance.kz/download/files/pif-reports/report_01062024_perspective.pdf
+halyk_persp,2024-07-01,thousand_kzt,230795.0,5616900.0,5868671.0,0.0,0,0.0,0,0,18520.0,0.0,0.0,18520.0,5850151.0,https://halykfinance.kz/download/files/pif-reports/report_01072024_perspective.pdf
+halyk_persp,2024-08-01,thousand_kzt,415815.0,5602772.0,6025129.0,0.0,0,0.0,0,0,24278.0,0.0,0.0,24278.0,6000851.0,https://halykfinance.kz/download/files/pif-reports/report_01082024_perspective.pdf
+halyk_persp,2024-09-01,thousand_kzt,14791.0,6154909.0,6174528.0,0.0,0,0.0,0,0,32340.0,0.0,0.0,32340.0,6142188.0,https://halykfinance.kz/download/files/pif-reports/report_01092024_perspective.pdf
+halyk_persp,2024-10-01,thousand_kzt,146214.0,6147218.0,6311349.0,0.0,0,0.0,0,0,40875.0,0.0,0.0,40875.0,6270474.0,https://halykfinance.kz/download/files/pif-reports/report_01102024_perspective.pdf
+halyk_persp,2024-11-01,thousand_kzt,261598.0,5780368.0,6195693.0,0.0,0,0.0,0,0,42181.0,0.0,0.0,42181.0,6153512.0,https://halykfinance.kz/download/files/pif-reports/report_01112024_perspective.pdf
+halyk_persp,2024-12-01,thousand_kzt,283967.0,5861169.0,6715490.0,0.0,0,0.0,0,0,54914.0,0.0,0.0,54914.0,6660576.0,https://halykfinance.kz/download/files/pif-reports/report_01122024_perspective.pdf
+halyk_persp,2025-01-01,thousand_kzt,409507.0,6103742.0,6526978.0,0.0,0,0.0,0,0,31136.0,0.0,0.0,31136.0,6495842.0,https://halykfinance.kz/download/files/pif-reports/report_01012025_perspective.pdf
+halyk_persp,2025-02-01,thousand_kzt,1507835.0,5129195.0,6641419.0,0.0,0,0.0,0,0,23681.0,0.0,0.0,23681.0,6617738.0,https://halykfinance.kz/download/files/pif-reports/report_01022025_perspective.pdf
+halyk_persp,2025-03-01,thousand_kzt,717314.0,5646625.0,6368927.0,0.0,0,0.0,0,0,21519.0,0.0,0.0,21519.0,6347408.0,https://halykfinance.kz/download/files/pif-reports/report_01032025_perspective.pdf
+halyk_persp,2025-04-01,thousand_kzt,680897.0,5552456.0,6242219.0,0.0,0,0.0,0,0,6661.0,0.0,0.0,6661.0,6235558.0,https://halykfinance.kz/download/files/pif-reports/report_01042025_perspective.pdf
+halyk_persp,2025-05-01,thousand_kzt,17246.0,4639370.0,4663542.0,0.0,0,0.0,0,0,3584.0,0.0,0.0,3584.0,4659958.0,https://halykfinance.kz/download/files/pif-reports/report_01052025_perspective.pdf
+halyk_persp,2025-06-01,thousand_kzt,612063.0,4371218.0,4987608.0,0.0,0,0.0,0,0,20290.0,0.0,0.0,20290.0,4967318.0,https://halykfinance.kz/download/files/pif-reports/report_01062025_perspective.pdf
+halyk_persp,2025-07-01,thousand_kzt,884266.0,4376457.0,5285589.0,0.0,0,0.0,0,0,34501.0,0.0,0.0,34501.0,5251088.0,https://halykfinance.kz/download/files/pif-reports/report_01072025_perspective.pdf
+halyk_persp,2025-08-01,thousand_kzt,1655575.0,3855656.0,5532205.0,0.0,0,0.0,0,0,45549.0,0.0,0.0,45549.0,5486656.0,https://halykfinance.kz/download/files/pif-reports/report_01082025_perspective.pdf
+halyk_persp,2025-09-01,thousand_kzt,439411.0,5162295.0,5606756.0,0.0,0,0.0,0,0,48458.0,0.0,0.0,48458.0,5558298.0,https://halykfinance.kz/download/files/pif-reports/report_01092025_perspective.pdf
+halyk_persp,2025-10-01,thousand_kzt,360867.0,5401294.0,5775509.0,0.0,0,0.0,0,0,52825.0,0.0,0.0,52825.0,5722684.0,https://halykfinance.kz/download/files/pif-reports/report_01102025_perspective.pdf
+halyk_persp,2025-11-01,thousand_kzt,659181.0,4754366.0,5502246.0,0.0,0,0.0,0,0,51124.0,0.0,0.0,51124.0,5451122.0,https://halykfinance.kz/download/files/pif-reports/report_01112025_perspective.pdf
+halyk_persp,2025-12-01,thousand_kzt,1266863.0,4115539.0,5388158.0,0.0,0,0.0,0,0,54511.0,0.0,0.0,54511.0,5333647.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_perspective.pdf
+halyk_persp,2026-01-01,thousand_kzt,171886.0,5243080.0,5419248.0,0.0,0,0.0,0,0,55401.0,0.0,0.0,55401.0,5363847.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_perspective.pdf
+halyk_persp,2026-02-01,thousand_kzt,1761053.0,3334173.0,5099470.0,0.0,0,0.0,0,0,9609.0,0.0,0.0,9609.0,5089861.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_perspective.pdf
+halyk_persp,2026-04-01,thousand_kzt,299440.0,4354771.0,4736350.0,0.0,0,0.0,0,0,3328.0,0.0,0.0,3328.0,4733022.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_perspective.pdf (графа «на начало»)
+halyk_persp,2026-05-01,thousand_kzt,538390.0,3995118.0,4539766.0,0.0,0,0.0,0,0,30376.0,0.0,0.0,30376.0,4509390.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_perspective.pdf
+halyk_persp,2026-06-01,thousand_kzt,54183.0,4785416.0,4844154.0,0.0,0,0.0,0,0,12160.0,0.0,0.0,12160.0,4831994.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_perspective.pdf
+halyk_persp,2026-07-01,thousand_kzt,595713.0,3915779.0,4518389.0,0.0,0,0.0,0,0,3541.0,0.0,0.0,3541.0,4514848.0,https://halykfinance.kz/download/files/pif-reports/report_01072026_perspective.pdf
+halyk_persp,2026-08-01,thousand_kzt,129245.0,4523979.0,4657274.0,0.0,0,0.0,0,0,9459.0,0.0,0.0,9459.0,4647815.0,https://halykfinance.kz/downloads/files/pif-docs/report_01082026_perspective.pdf
+halyk_persp,2026-09-01,thousand_kzt,306578.0,4600936.0,4917433.0,0.0,0,0.0,0,0,34796.0,0.0,0.0,34796.0,4882637.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_perspective.pdf
+halyk_persp,2026-10-01,thousand_kzt,290885.0,4231555.0,4529745.0,0.0,0,0.0,0,0,20121.0,0.0,0.0,20121.0,4509624.0,https://halykfinance.kz/downloads/files/pif-docs/report_01102026_perspective.pdf
+halyk_persp,2026-11-01,thousand_kzt,529825.0,3780856.0,4377954.0,0.0,0,0.0,0,0,3633.0,0.0,0.0,3633.0,4374321.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026_global_aqcii.pdf (графа «на начало»)
+halyk_persp,2026-12-01,thousand_kzt,550254.0,3671266.0,4225761.0,0.0,0,0.0,0,0,2795.0,0.0,0.0,2795.0,4222966.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026_global_aqcii.pdf
+halyk_val,2023-10-01,thousand_kzt,117437.0,32911967.0,33048567.0,0.0,0,0.0,0,0,75831.0,643065.0,0.0,718896.0,32329671.0,https://halykfinance.kz/download/files/pif-reports/report_011123.pdf (графа «на начало»)
+halyk_val,2023-11-01,thousand_kzt,261200.0,29901467.0,30196108.0,0.0,0,0.0,0,0,64986.0,651982.0,0.0,716968.0,29479140.0,https://halykfinance.kz/download/files/pif-reports/report_011123.pdf
+halyk_val,2023-12-01,thousand_kzt,439.0,30432647.0,30451585.0,0.0,0,0.0,0,0,105523.0,660336.0,0.0,765859.0,29685726.0,https://halykfinance.kz/download/files/pif-reports/report_011223.pdf
+halyk_val,2024-01-01,thousand_kzt,11624.0,31160972.0,31190954.0,0.0,0,0.0,0,0,152214.0,668987.0,0.0,821201.0,30369753.0,https://halykfinance.kz/download/files/pif-reports/report_010124.pdf
+halyk_val,2024-02-01,thousand_kzt,57910.0,26691039.0,26767032.0,0.0,0,0.0,0,0,13968.0,677612.0,0.0,691580.0,26075452.0,https://halykfinance.kz/download/files/pif-reports/report_010224.pdf
+halyk_val,2024-03-01,thousand_kzt,2137754.0,24846704.0,27002657.0,0.0,0,2802721.0,0,0,15634.0,685190.0,0.0,3503545.0,23499112.0,https://halykfinance.kz/download/files/pif-reports/report_010324.pdf
+halyk_val,2024-04-01,thousand_kzt,109407.0,24138883.0,24266334.0,0.0,0,1237.0,0,0,30532.0,693543.0,0.0,725312.0,23541022.0,https://halykfinance.kz/download/files/pif-reports/report_01042024.pdf
+halyk_val,2024-05-01,thousand_kzt,67709.0,22014548.0,22109504.0,0.0,0,430.0,0,0,22369.0,106670.0,0.0,129469.0,21980035.0,https://halykfinance.kz/download/files/pif-reports/report_01052024.pdf
+halyk_val,2024-06-01,thousand_kzt,52179.0,22498911.0,22569153.0,0.0,0,435.0,0,0,32437.0,86217.0,0.0,119089.0,22450064.0,https://halykfinance.kz/download/files/pif-reports/report_01062024.pdf
+halyk_val,2024-07-01,thousand_kzt,1539917.0,22361321.0,23920279.0,0.0,0,459.0,0,0,46396.0,0.0,0.0,46855.0,23873424.0,https://halykfinance.kz/download/files/pif-reports/report_01072024.pdf
+halyk_val,2024-08-01,thousand_kzt,95574.0,23696243.0,23810959.0,0.0,0,461.0,0,0,64898.0,0.0,0.0,65359.0,23745600.0,https://halykfinance.kz/download/files/pif-reports/report_01082024.pdf
+halyk_val,2024-09-01,thousand_kzt,38830.0,24513132.0,24571414.0,0.0,0,469.0,0,0,77177.0,0.0,0.0,77646.0,24493768.0,https://halykfinance.kz/download/files/pif-reports/report_01092024.pdf
+halyk_val,2024-10-01,thousand_kzt,177319.0,24740299.0,24941646.0,0.0,0,468.0,0,0,88816.0,0.0,0.0,89284.0,24852362.0,https://halykfinance.kz/download/files/pif-reports/report_01102024.pdf
+halyk_val,2024-11-01,thousand_kzt,624565.0,23415462.0,24558382.0,0.0,0,475.0,0,0,83302.0,0.0,0.0,83777.0,24474605.0,https://halykfinance.kz/download/files/pif-reports/report_01112024.pdf
+halyk_val,2024-12-01,thousand_kzt,59048.0,25660208.0,26415033.0,0.0,0,0.0,0,0,93706.0,510805.0,0.0,604511.0,25810522.0,https://halykfinance.kz/download/files/pif-reports/report_01122024.pdf
+halyk_val,2025-01-01,thousand_kzt,23941.0,26983990.0,27032993.0,0.0,0,0.0,0,0,93602.0,517822.0,0.0,611424.0,26421569.0,https://halykfinance.kz/download/files/pif-reports/report_01012025.pdf
+halyk_val,2025-02-01,thousand_kzt,1136412.0,24559389.0,25716727.0,0.0,6741,0.0,0,0,14957.0,525148.0,0.0,546846.0,25169881.0,https://halykfinance.kz/download/files/pif-reports/report_01022025.pdf
+halyk_val,2025-03-01,thousand_kzt,2526.0,25096370.0,25119058.0,0.0,3247,0.0,0,0,36474.0,532821.0,0.0,572542.0,24546516.0,https://halykfinance.kz/download/files/pif-reports/report_01032025.pdf
+halyk_val,2025-04-01,thousand_kzt,543656.0,24783739.0,25388753.0,0.0,3281,0.0,0,0,27960.0,550465.0,0.0,581706.0,24807047.0,https://halykfinance.kz/download/files/pif-reports/report_01042025.pdf
+halyk_val,2025-05-01,thousand_kzt,144433.0,22322050.0,22504420.0,0.0,3333,0.0,0,0,25412.0,558516.0,0.0,587261.0,21917159.0,https://halykfinance.kz/download/files/pif-reports/report_01052025.pdf
+halyk_val,2025-06-01,thousand_kzt,281981.0,22289297.0,22591908.0,0.0,3323,0.0,0,0,32841.0,532569.0,0.0,568733.0,22023175.0,https://halykfinance.kz/download/files/pif-reports/report_01062025.pdf
+halyk_val,2025-07-01,thousand_kzt,1185576.0,22044329.0,23271677.0,0.0,3380,0.0,0,0,49817.0,540158.0,0.0,593355.0,22678322.0,https://halykfinance.kz/download/files/pif-reports/report_01072025.pdf
+halyk_val,2025-08-01,thousand_kzt,13822.0,23853469.0,23889132.0,0.0,3518,0.0,0,0,63198.0,548191.0,0.0,614907.0,23274225.0,https://halykfinance.kz/download/files/pif-reports/report_01082025.pdf
+halyk_val,2025-09-01,thousand_kzt,60577.0,23967329.0,24049656.0,0.0,0,0.0,0,0,70962.0,555576.0,0.0,626538.0,23423118.0,https://halykfinance.kz/download/files/pif-reports/report_01092025.pdf
+halyk_val,2025-10-01,thousand_kzt,85155.0,24613140.0,24764208.0,0.0,0,0.0,0,0,83928.0,563406.0,0.0,647334.0,24116874.0,https://halykfinance.kz/download/files/pif-reports/report_01102025.pdf
+halyk_val,2025-11-01,thousand_kzt,764796.0,17469280.0,20417524.0,0.0,0,0.0,0,0,87781.0,571507.0,0.0,659288.0,19758236.0,https://halykfinance.kz/download/files/pif-reports/report_01112025.pdf
+halyk_val,2025-12-01,thousand_kzt,299354.0,19706156.0,20026210.0,0.0,0,0.0,0,0,293412.0,552555.0,0.0,845967.0,19180243.0,https://halykfinance.kz/download/files/pif-reports/report_01122025.pdf
+halyk_val,2026-01-01,thousand_kzt,855943.0,18990194.0,19866554.0,0.0,0,0.0,0,0,105892.0,560341.0,0.0,666233.0,19200321.0,https://halykfinance.kz/download/files/pif-reports/report_01012026.pdf
+halyk_val,2026-02-01,thousand_kzt,945204.0,15459521.0,16424960.0,0.0,0,0.0,0,0,18067.0,568357.0,0.0,586424.0,15838536.0,https://halykfinance.kz/download/files/pif-reports/report_01022026.pdf
+halyk_val,2026-03-01,thousand_kzt,57251.0,16358436.0,16435782.0,0.0,0,0.0,0,0,62759.0,576195.0,0.0,638954.0,15796828.0,https://halykfinance.kz/download/files/pif-reports/report_01032026.pdf
+halyk_val,2026-04-01,thousand_kzt,1933165.0,13773219.0,15864372.0,0.0,0,0.0,0,0,10288.0,584957.0,0.0,595245.0,15269127.0,https://halykfinance.kz/download/files/pif-reports/report_01052026.pdf (графа «на начало»)
+halyk_val,2026-05-01,thousand_kzt,183880.0,10472123.0,10690280.0,0.0,0,0.0,0,0,12746.0,593563.0,0.0,606309.0,10083971.0,https://halykfinance.kz/download/files/pif-reports/report_01052026.pdf
+halyk_val,2026-06-01,thousand_kzt,48357.0,11192448.0,11260431.0,0.0,0,0.0,0,0,16837.0,562662.0,0.0,579499.0,10680932.0,https://halykfinance.kz/download/files/pif-reports/report_01062026.pdf
+halyk_val,2026-07-01,thousand_kzt,1739632.0,9538178.0,11297225.0,0.0,0,0.0,0,0,18983.0,571413.0,0.0,590396.0,10706829.0,https://halykfinance.kz/download/files/pif-reports/report_01072026.pdf
+halyk_val,2026-08-01,thousand_kzt,251818.0,11772656.0,12043601.0,0.0,0,0.0,0,0,17660.0,1815174.0,0.0,1832834.0,10210767.0,https://halykfinance.kz/downloads/files/pif-docs/report_01082026.pdf
+halyk_val,2026-09-01,thousand_kzt,446929.0,11466510.0,11932110.0,0.0,0,0.0,0,0,21918.0,1816349.0,0.0,1838267.0,10093843.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026.pdf
+halyk_val,2026-10-01,thousand_kzt,255092.0,11201935.0,11492467.0,0.0,0,0.0,0,0,16384.0,1843826.0,0.0,1860210.0,9632257.0,https://halykfinance.kz/downloads/files/pif-docs/report_01102026.pdf
+halyk_val,2026-11-01,thousand_kzt,1185950.0,10129975.0,11756927.0,0.0,0,0.0,0,0,22317.0,1873138.0,0.0,1895455.0,9861472.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026.pdf
+halyk_val,2026-12-01,thousand_kzt,80218.0,11207140.0,11305813.0,0.0,0,0.0,0,0,22587.0,1321345.0,0.0,1343932.0,9961881.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026.pdf
+std_euro,2024-03-01,usd,20000.0,0.0,20000.0,0.0,0,0.0,0,0,200.38,0.0,0.0,200.38,19799.62,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/05-Otchet-po-fondu-na-010324-IPIF_Evroobligacii_na_01032024.pdf
+std_euro,2024-04-01,usd,3435502.51,19467.57,3454970.08,0.0,0,0.0,0,0,692.85,0.0,0.0,692.85,3454277.23,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/06-Otchet-po-fondu-na-010424-IPIF_Evroobligacii_na_01042024.pdf
+std_euro,2024-05-01,usd,1008.19,6264774.83,6265783.02,0.0,0,0.0,0,0,5371.71,0.0,0.0,5371.71,6260411.31,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/07-Otchet-po-fondu-na-010524-IPIF_Evroobligacii_na_01052024.pdf
+std_euro,2024-06-01,usd,77829.31,6318377.69,6405832.0,0.0,0,0.0,0,0,6434.16,0.0,0.0,6434.16,6399397.83,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/08-Otchet-po-fondu-na-010624-IPIF_Evroobligacii_na_01062024.pdf
+std_euro,2024-07-01,usd,32988.13,6414300.96,6456914.09,0.0,0,0.0,0,0,11184.35,0.0,0.0,11184.35,6445729.74,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/09-Otchet-po-fondu-na-010724-IPIF_Evroobligacii_na_01072024.pdf
+std_euro,2024-08-01,usd,26936.47,6478695.1,6531294.7,0.0,0,0.0,0,0,6134.87,0.0,0.0,6134.87,6525159.82,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/10-Otchet-po-fondu-na-010824-IPIF_Evroobligacii_na_01082024.pdf
+std_euro,2024-09-01,usd,12513.87,6245642.91,6969531.77,0.0,0,0.0,0,0,6520.96,0.0,0.0,6520.96,6963010.82,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/11-Otchet-po-fondu-na-010924-IPIF010924.pdf
+std_euro,2024-10-01,usd,736602.57,6285947.78,7043069.85,0.0,0,0.0,0,0,22532.16,0.0,0.0,22532.16,7020537.69,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/12-Otchet-po-fondu-na-011024-IPIF011024.pdf
+std_euro,2024-11-01,usd,136001.41,6963774.74,7109286.18,0.0,0,0.0,0,0,6989.71,0.0,0.0,6989.71,7102296.44,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/13-Otchet-po-fondu-na-011124-IPIF011124.pdf
+std_euro,2024-12-01,usd,533743.35,6824298.51,7826372.13,0.0,0,0.0,0,0,7265.72,467774.18,0.0,475039.91,7351332.22,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/14-Otchet-po-fondu-na-011224-ipif.pdf
+std_euro,2025-01-01,usd,80624.11,7156012.58,7863498.93,0.0,0,0.0,0,0,7017.02,461413.9,0.0,468430.92,7395068.01,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/15-Otchet-po-fondu-na-010125-ipif_010125.pdf
+std_euro,2025-02-01,usd,300330.93,7218061.39,8170977.33,0.0,0,0.0,0,0,11222.53,645494.54,45212.04,701929.11,7469048.22,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/16-Otchet-po-fondu-na-010225-ipif_010225.pdf
+std_euro,2025-03-01,usd,23806.32,7730574.85,8251971.3,0.0,0,1248.35,0,0,16579.04,669833.22,9540.98,697201.59,7554769.71,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/17-Otchet-po-fondu-na-010325-ipif3.pdf
+std_euro,2025-04-01,usd,1013.61,7776617.62,8261261.12,0.0,0,0.0,0,0,18151.43,684433.42,0.0,702584.86,7558676.27,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/18-Otchet-po-fondu-na-010425-ipif4.pdf
+std_euro,2025-05-01,usd,530579.89,7206748.48,8228648.88,0.0,0,0.0,0,0,12335.58,635916.64,0.0,648252.22,7580396.66,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/19-Otchet-po-fondu-na-010525-ipif05.pdf
+std_euro,2025-06-01,usd,191575.11,7926562.34,8118137.45,39645.08,0,0.0,0,0,16519.25,448875.33,0.0,505039.66,7613097.79,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/20-Otchet-po-fondu-na-010625-ipif6.pdf
+std_euro,2025-07-01,usd,85355.98,7985579.54,8070935.52,0.0,0,0.0,0,0,21371.46,294564.31,0.0,315935.77,7754999.75,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/21-Otchet-po-fondu-na-010725-ipif01072025.pdf
+std_euro,2025-08-01,usd,11646.27,8281701.2,8309385.59,0.0,0,0.0,0,0,25275.48,288745.34,0.0,314020.82,7995364.77,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/22-Otchet-po-fondu-na-010825-ipif01082025.pdf
+std_euro,2025-09-01,usd,577023.14,8348508.83,8925531.97,0.0,0,89691.8,0,0,30636.42,840765.65,10718.13,971812.0,7953719.97,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/23-Otchet-po-fondu-na-010925-ipif01092025.pdf
+std_euro,2025-10-01,usd,755005.94,8733102.29,9488108.23,0.0,0,0.0,0,0,35653.18,1358050.98,0.0,1393704.16,8094404.07,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/24-Otchet-po-fondu-na-011025-ipif01102025.pdf
+std_euro,2025-11-01,usd,157045.58,9728166.13,9926014.83,0.0,0,0.0,0,0,38412.3,1955512.45,0.0,1993924.75,7932090.08,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/25-Otchet-po-fondu-na-011125-ipif01112025.pdf
+std_euro,2025-12-01,usd,377194.01,9817190.19,10237424.93,99619.83,0,0.0,0,0,40557.81,1994184.47,0.0,2134362.11,8103062.81,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/26-Otchet-po-fondu-na-011225-ipif01122025.pdf
+std_euro,2026-01-01,usd,498820.15,10153486.66,10712551.58,0.0,0,0.0,0,0,45229.18,2025502.65,0.0,2070731.83,8641819.74,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/27-Otchet-po-fondu-na-010126-IPIF01012026.pdf
+std_euro,2026-02-01,usd,20701.98,10522765.03,10955017.91,0.0,0,0.0,0,0,19957.16,2052013.78,0.0,2071970.94,8883046.97,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/28-Otchet-po-fondu-na-010226-ipif_01022026.pdf
+std_euro,2026-03-01,usd,71129.92,10953784.42,11054094.15,111682.98,0,0.0,0,0,19967.37,2034376.8,0.0,2166027.16,8888066.99,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/29-Otchet-po-fondu-na-010326-ipif.pdf
+std_euro,2026-04-01,usd,42043.38,10930322.61,11008620.77,0.0,0,0.0,0,0,8236.29,2071365.01,0.0,2079601.3,8929019.48,"https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/31-Otchet-po-fondu-na-010526-ipif_01052026.pdf (графа «на начало») — в отчёте на 01.04.2026 эти суммы стоят наоборот (кредиторская задолженность 2 071 365,01 $, РЕПО 8 236,29 $); взят более поздний отчёт, как в соседних месяцах"
+std_euro,2026-05-01,usd,330873.2,11382051.54,14126482.47,0.0,0,0.0,0,0,18764.39,1939266.41,0.0,1958030.79,12168451.68,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/31-Otchet-po-fondu-na-010526-ipif_01052026.pdf
+std_euro,2026-06-01,usd,1006948.89,12385683.05,15549878.37,16680.51,0,0.0,0,0,19384.54,1907398.77,0.0,1943463.82,13606414.55,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/32-Otchet-po-fondu-na-010626-ipif_01062026.pdf
+std_euro,2026-07-01,usd,896135.95,13962094.26,16549028.1,0.0,0,0.0,0,0,19110.37,1949924.85,0.0,1969035.22,14579992.88,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/33-Otchet-po-fondu-na-010726-ipif_01072026.pdf
+std_euro,2026-08-01,usd,517151.44,14636050.2,16158216.91,0.0,0,0.0,0,0,9192.51,1553404.17,0.0,1562596.68,14595620.23,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/34-Otchet-po-fondu-na-010826-ipif_01082026.pdf
+std_euro,2026-09-01,usd,113592.05,16126562.51,16255650.69,0.0,0,0.0,0,0,20498.78,1603813.06,0.0,1624311.84,14631338.85,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/35-Otchet-po-fondu-na-010926-IPIF_01092026.pdf
+std_euro,2026-10-01,usd,38995.77,16146552.29,16234346.17,0.0,0,0.0,0,0,11098.44,1663994.42,0.0,1675092.86,14559253.31,https://stdi.kz/downloads/files/IPIF_Evroobligacii_otchet_po_fondu_ot_1_oktyabrya_2026g.pdf
+std_euro,2026-11-01,usd,419544.62,16073132.85,16548732.95,0.0,0,0.0,0,0,1814.91,1879436.75,0.0,1881251.66,14667481.29,https://stdi.kz/downloads/files/Funds/Standard-Evroobligacii/IPIF_01112026.pdf
+std_euro,2026-12-01,usd,13918.08,15988791.83,16352167.37,0.0,0,0.0,0,0,3290.2,1624816.04,10262.0,1638368.24,14713799.13,https://stdi.kz/downloads/files/IPIF_01_12_2026.pdf

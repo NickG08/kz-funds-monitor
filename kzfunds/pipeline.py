@@ -120,6 +120,12 @@ def run(funds=FUNDS) -> dict:
         logger.info("Managers' reports: %d new months", len(added))
     except Exception as e:
         logger.error("Managers' reports failed: %s", e)
+    try:  # the balance of the scanned reports (Halyk, Standard): borrowing (REPO) line by line
+        from kzfunds import scan_balance
+        added = scan_balance.collect(fetched_at=fetched_at)
+        logger.info("Scanned reports' balance: %d new rows", len(added))
+    except Exception as e:
+        logger.error("Scanned reports' balance failed: %s", e)
     try:  # Alatau City Invest's notices of extraordinary redemptions
         notices = alatau_news.collect(fetched_at)
         logger.info("Alatau redemption notices: %d new", len(notices))

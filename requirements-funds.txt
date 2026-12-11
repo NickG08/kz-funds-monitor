@@ -7,3 +7,4 @@ SQLAlchemy>=2.0
 openpyxl
 python-dotenv
 tzdata
+opencv-python-headless>=4.8  # scan_balance: the table grid of scanned reports
