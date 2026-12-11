@@ -8,3 +8,4 @@ openpyxl
 python-dotenv
 tzdata
 opencv-python-headless>=4.8  # scan_balance: the table grid of scanned reports
+xlrd>=2.0  # the National Bank's files before 2026 are .xls

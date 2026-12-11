@@ -93,17 +93,33 @@ def _structure(r: tuple, col: dict) -> dict:
     }
 
 
+def _sheets(content: bytes):
+    """(title, rows) of every sheet: the current file is .xlsx, the years before 2026 are the old .xls format."""
+    if content[:4] == b"\xd0\xcf\x11\xe0":  # an OLE2 compound file: Excel 97-2003
+        import xlrd
+
+        wb = xlrd.open_workbook(file_contents=content)
+        for sh in wb.sheets():
+            rows = []
+            for i in range(sh.nrows):
+                rows.append(tuple(None if c.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK) else c.value
+                                  for c in sh.row(i)))
+            yield sh.name, rows
+        return
+    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    for ws in wb.worksheets:
+        yield ws.title, list(ws.iter_rows(values_only=True))
+
+
 def parse(content: bytes) -> pd.DataFrame:
     """One row per fund per reporting date: fund_id, report_date, nb_name,
     net_assets_kzt and the asset structure (STRUCT, % of total assets)."""
-    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     rows = []
-    for ws in wb.worksheets:
+    for title, sheet in _sheets(content):
         try:
-            report_date = datetime.strptime(ws.title.strip(), "%d.%m.%Y").date()
+            report_date = datetime.strptime(title.strip(), "%d.%m.%Y").date()
         except ValueError:
             continue
-        sheet = list(ws.iter_rows(values_only=True))
         col = _layout(sheet)
         for r in sheet:
             if len(r) < 5 or not r[1] or not isinstance(r[4], int | float):
@@ -123,5 +139,17 @@ def parse(content: bytes) -> pd.DataFrame:
                                        "assets_kzt", "liabilities_kzt", *STRUCT])
 
 
+# The years before: one section page per year, each linking its year's file (.xls, 12 sheets 01.01-01.12), found
+# 11.12.2026 among the section's rubric links. The monitor's history starts in 10.2023, so 2023 onwards.
+ARCHIVE = {2023: PAGE + "/rubrics/1894", 2024: PAGE + "/rubrics/2155", 2025: PAGE + "/rubrics/2276"}
+
+
 def fetch() -> pd.DataFrame:
-    return parse(http.get(file_url(http.get_text(PAGE))).content)
+    """The current year's file and the archive years'. Rows of a fund not yet working (net assets 0 or below: S&Pif
+    08.2024-02.2025, KZ-Облигации 01.11.2023) are left out."""
+    parts = [parse(http.get(file_url(http.get_text(PAGE))).content)]
+    for _, page in sorted(ARCHIVE.items()):
+        parts.append(parse(http.get(file_url(http.get_text(page))).content))
+    df = pd.concat(parts, ignore_index=True)
+    df = df[df["net_assets_kzt"] > 0]
+    return df.drop_duplicates(["nb_name", "report_date"], keep="first").reset_index(drop=True)

@@ -1225,7 +1225,7 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         out.append({"k": "nb", "t": f"СЧА расходится с Нацбанком на {diff:+.1%}"})
     if not own_nav:
         out.append({"k": "nonav", "t": ("УК не публикует ежедневную СЧА: берём СЧА на конец месяца из ежемесячных "
-                                        "отчётов УК, а с 2026 года — из данных Нацбанка") if f.id in UK_REPORTS
+                                        "отчётов УК, а за месяцы без отчёта — из данных Нацбанка") if f.id in UK_REPORTS
                     else "УК не публикует СЧА: берём месячные данные Нацбанка"})
     if history_points < 30 and not report_prices(f.id):
         out.append({"k": "nohist", "t": "УК публикует на сайте только текущую цену пая — "
@@ -1336,7 +1336,10 @@ def leverage_points(f: Fund, nb: pd.DataFrame) -> list[dict]:
                     "secs": float(r["securities_all"]) / nav, "liab": float(r["liab"]) * k, "lines": lines,
                     "src": "отчёт УК", "cur": "$" if r["unit"] == "usd" else "₸"}
     out = []
+    first = (pd.Period(clean.window_start(), "M").end_time.date()).isoformat()  # the monitor's first month end
     for d in sorted(pts):
+        if d < first:
+            continue
         p = pts[d]
         p.setdefault("cur", "₸")
         ln = p["lines"]
@@ -1461,12 +1464,13 @@ def leverage_note(f: Fund, pts: list[dict], s: pd.DataFrame | None = None, since
         lead = "Раньше: " if run and len(parts) == 1 else ""  # before the first past spell, after the current one
         a, b = date.fromisoformat(run_[0]["date"]), date.fromisoformat(run_[-1]["date"])
         first = run_[0] is pts[0]
-        known = all(_share(p)[1] for p in run_)
+        known = any(_share(p)[1] for p in run_)  # REPO from the managers' reports where they cover the spell
+        nb_only = [p for p in run_ if not _share(p)[1]] if known else []
         start = (f"на {a:%d.%m.%Y}" if a == b else
                  (f"на {a:%d.%m.%Y} (начало наших данных)" if first else f"с {a:%d.%m.%Y}") + f" по {b:%d.%m.%Y}")
         if known:
-            repo = [p["lines"]["repo_kzt"] / p["nav"] for p in run_]
-            loans = [p["lines"]["loans_kzt"] / p["nav"] for p in run_ if p["lines"]["loans_kzt"]]
+            repo = [p["lines"]["repo_kzt"] / p["nav"] for p in run_ if p["lines"]]
+            loans = [p["lines"]["loans_kzt"] / p["nav"] for p in run_ if p["lines"] and p["lines"]["loans_kzt"]]
             t = (f"{lead}{start} фонд занимал деньги"
                  + (f" через сделки РЕПО — {_range([x * 100 for x in repo], 0)}% СЧА" if max(repo) else "")
                  + (f", займы — до {_pct(max(loans))} СЧА" if loans else ""))
@@ -1477,8 +1481,13 @@ def leverage_note(f: Fund, pts: list[dict], s: pd.DataFrame | None = None, since
         if max(sec) >= SECS_SHOWN:
             t += (f"; ценные бумаги — {_range([x * 100 for x in sec], 0)}% СЧА, поэтому изменение их цен отражалось "
                   f"на цене пая в {_range(sec, 1)} раза сильнее")
-        t += f" ({', '.join(sorted({p['src'] for p in run_}))}{'' if known else '; состав не публикуется'}). На {when(after)} "
-        t += ("займов нет" if known and after["borrow"] == 0 else
+        src = ", ".join(sorted({p["src"] for p in run_}))
+        if nb_only:  # months of the spell with the National Bank's total only, as one range
+            sh = [p["liab"] / p["nav"] * 100 for p in nb_only]
+            span = (f"на {when(nb_only[0])}" if len(nb_only) == 1 else f"с {when(nb_only[0])} по {when(nb_only[-1])}")
+            src += f"; {span} — только итог Нацбанка: обязательства {_range(sh, 0)}% СЧА"
+        t += f" ({src}{'' if known else '; состав не публикуется'}). На {when(after)} "
+        t += ("займов нет" if after["borrow"] == 0 else
               f"{'заёмные средства' if known else 'обязательства'} — {_pct(_share(after)[0])} СЧА")
         if s is not None and not s.empty:
             px = s.set_index("date")["unit_price"].sort_index()
@@ -1553,11 +1562,13 @@ def build() -> dict:
             nav_months = [[str(p), float(v)] for p, v in m.items()]
             nav_months_src = "УК, на конец месяца"
         else:
-            # The National Bank's sheets, extended back with the manager's own monthly reports
-            # (see uk_reports.csv); the National Bank wins where both exist (they agree to the tenge).
-            by_month = {r: float(v) for r, v in UK_REPORTS.get(f.id, {}).items()}
-            if not nb.empty:
-                by_month.update({r: float(v) for r, v in zip(nb["report_date"], nb["net_assets_kzt"])})
+            # The manager's monthly reports (uk_reports.csv; to the tiyn) and the National Bank's sheets (to the
+            # thousand tenge, from 2023) for the months without a report. Where both exist and differ by more than
+            # the National Bank's rounding, its figure is shown and the difference is a data issue (refresh_uk_reports).
+            by_month = {} if nb.empty else {r: float(v) for r, v in zip(nb["report_date"], nb["net_assets_kzt"])}
+            for r, v in UK_REPORTS.get(f.id, {}).items():
+                if r not in by_month or abs(by_month[r] - float(v)) <= max(1000.0, 0.001 * by_month[r]):
+                    by_month[r] = float(v)
             nav_months = [[str(pd.Period(date.fromisoformat(r) - timedelta(days=1), "M")), v]
                           for r, v in sorted(by_month.items()) if date.fromisoformat(r) > clean.window_start()]
             nav_months_src = ("Нацбанк и отчёты УК, на 1-е число" if f.id in UK_REPORTS else "Нацбанк, на 1-е число")
