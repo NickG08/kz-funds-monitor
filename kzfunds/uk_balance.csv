@@ -5,8 +5,8 @@
 # end is printed twice, in its report's column «на конец» and in the next report's «на начало»: where both read, they
 # agree in all 189 cases (Standard 31.03.2026 differs between the two reports - see its source). The net assets agree
 # with the National Bank's file in all 62 months it has (Standard at the rate of the month end) but Standard
-# 31.03.2026, where the National Bank's row is broken. Not read: Halyk Global 31.07.2026, KZ-Облигации 31.12.2023
-# and 28.02.2026, Перспективные 28.02.2026 (no REPO in any month of these funds).
+# 31.03.2026, where the National Bank's row is broken. Halyk Global 31.07.2026, KZ-Облигации 31.12.2023 and
+# 28.02.2026, Перспективные 28.02.2026 did not read by OCR: read by eye 17.12.2026 (see their sources).
 # The reports, found 11.12.2026 (the funds' pages link only the latest): halykfinance.kz/download/files/pif-reports/,
 # .../downloads/files/pif-docs/ and .../pif-docs/reports/; stdi.kz/downloads/files/Funds/Standard-Evroobligacii/.
 # report_date: the report's date (the day after the month end). unit: thousand_kzt, usd (the fund's currency).
@@ -85,11 +85,13 @@ halyk_global,2026-04-01,thousand_kzt,8980.0,170875.0,180142.0,0.0,0,0.0,0,0,194.
 halyk_global,2026-05-01,thousand_kzt,52934.0,150236.0,203481.0,0.0,0,0.0,0,0,24922.0,0.0,0.0,24922.0,178559.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_global.pdf
 halyk_global,2026-06-01,thousand_kzt,14398.0,203954.0,218371.0,0.0,0,0.0,0,0,195.0,0.0,0.0,195.0,218176.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_global.pdf
 halyk_global,2026-07-01,thousand_kzt,6713.0,198348.0,205120.0,0.0,0,0.0,0,0,499.0,0.0,0.0,499.0,204621.0,https://halykfinance.kz/download/files/pif-reports/report_01072026_global.pdf
+halyk_global,2026-08-01,thousand_kzt,8971.0,150827.0,159798.0,0.0,0,0.0,0,0,271.0,0.0,0.0,271.0,159527.0,"https://halykfinance.kz/downloads/files/pif-docs/report_01082026_global.pdf (прочитано глазами 17.12.2026: строки сходятся с итогами, СЧА = Нацбанк); таблица напечатана со сдвигом строк"
 halyk_global,2026-09-01,thousand_kzt,7255.0,159126.0,166760.0,0.0,0,0.0,0,0,175.0,0.0,0.0,175.0,166585.0,https://halykfinance.kz/downloads/files/pif-docs/report_01092026_global.pdf
 halyk_global,2026-10-01,thousand_kzt,30173.0,133820.0,164264.0,0.0,0,0.0,0,0,169.0,0.0,0.0,169.0,164095.0,https://halykfinance.kz/downloads/files/pif-docs/report_01102026_global.pdf
 halyk_global,2026-11-01,thousand_kzt,7214.0,141744.0,157391.0,0.0,0,0.0,0,0,519.0,0.0,0.0,519.0,156872.0,https://halykfinance.kz/downloads/files/pif-docs/report_01112026_global.pdf
 halyk_global,2026-12-01,thousand_kzt,45597.0,105810.0,151419.0,0.0,0,0.0,0,0,150.0,0.0,0.0,150.0,151269.0,https://halykfinance.kz/downloads/files/pif-docs/reports/report_01122026_bolashaq.pdf
 halyk_kzbonds,2023-12-01,thousand_kzt,3400.0,0.0,3400.0,0.0,0,0.0,0,0,100.0,0.0,0.0,100.0,3300.0,https://halykfinance.kz/download/files/pif-reports/report_01012024_tenge.pdf (графа «на начало»)
+halyk_kzbonds,2024-01-01,thousand_kzt,5200.0,0.0,5200.0,0.0,0,0.0,0,0,0.0,0.0,0.0,0.0,5200.0,"https://halykfinance.kz/download/files/pif-reports/report_01012024_tenge.pdf (прочитано глазами 17.12.2026: строки сходятся с итогами, СЧА = Нацбанк); УК напечатала суммы, округлённые до 100 тыс. ₸ (ежедневная СЧА УК на 31.12.2023 — 5 056 тыс. ₸)"
 halyk_kzbonds,2024-02-01,thousand_kzt,160.0,0.0,10170.0,0.0,0,0.0,0,0,162.0,0.0,0.0,162.0,10008.0,https://halykfinance.kz/download/files/pif-reports/report_010224_tenge.pdf
 halyk_kzbonds,2024-03-01,thousand_kzt,2895.0,7648.0,10543.0,0.0,0,0.0,0,0,68.0,0.0,0.0,68.0,10475.0,https://halykfinance.kz/download/files/pif-reports/report_010324_tenge.pdf
 halyk_kzbonds,2024-04-01,thousand_kzt,99.0,8626.0,11626.0,0.0,0,0.0,0,0,73.0,0.0,0.0,73.0,11553.0,https://halykfinance.kz/download/files/pif-reports/report_01042024_tenge.pdf
@@ -115,6 +117,7 @@ halyk_kzbonds,2025-11-01,thousand_kzt,280.0,14175.0,16458.0,0.0,0,0.0,0,0,80.0,0
 halyk_kzbonds,2025-12-01,thousand_kzt,113.0,14068.0,16654.0,0.0,0,0.0,0,0,112.0,0.0,0.0,112.0,16542.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_tenge.pdf
 halyk_kzbonds,2026-01-01,thousand_kzt,141.0,14072.0,16820.0,0.0,0,0.0,0,0,64.0,0.0,0.0,64.0,16756.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_tenge.pdf
 halyk_kzbonds,2026-02-01,thousand_kzt,917.0,14015.0,16944.0,0.0,0,0.0,0,0,112.0,0.0,0.0,112.0,16832.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_tenge.pdf
+halyk_kzbonds,2026-03-01,thousand_kzt,714.0,14228.0,17081.0,0.0,0,0.0,0,0,65.0,0.0,0.0,65.0,17016.0,"https://halykfinance.kz/download/files/pif-reports/report_01032026_tenge.pdf (прочитано глазами 17.12.2026: строки сходятся с итогами, СЧА = Нацбанк)"
 halyk_kzbonds,2026-04-01,thousand_kzt,640.0,14488.0,17147.0,0.0,0,0.0,0,0,62.0,0.0,0.0,62.0,17085.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_tenge.pdf (графа «на начало»)
 halyk_kzbonds,2026-05-01,thousand_kzt,603.0,14481.0,17083.0,0.0,0,0.0,0,0,65.0,0.0,0.0,65.0,17018.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_tenge.pdf
 halyk_kzbonds,2026-06-01,thousand_kzt,327.0,11368.0,17344.0,0.0,0,0.0,0,0,66.0,0.0,0.0,66.0,17278.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_tenge.pdf
@@ -153,6 +156,7 @@ halyk_persp,2025-11-01,thousand_kzt,659181.0,4754366.0,5502246.0,0.0,0,0.0,0,0,5
 halyk_persp,2025-12-01,thousand_kzt,1266863.0,4115539.0,5388158.0,0.0,0,0.0,0,0,54511.0,0.0,0.0,54511.0,5333647.0,https://halykfinance.kz/download/files/pif-reports/report_01122025_perspective.pdf
 halyk_persp,2026-01-01,thousand_kzt,171886.0,5243080.0,5419248.0,0.0,0,0.0,0,0,55401.0,0.0,0.0,55401.0,5363847.0,https://halykfinance.kz/download/files/pif-reports/report_01012026_perspective.pdf
 halyk_persp,2026-02-01,thousand_kzt,1761053.0,3334173.0,5099470.0,0.0,0,0.0,0,0,9609.0,0.0,0.0,9609.0,5089861.0,https://halykfinance.kz/download/files/pif-reports/report_01022026_perspective.pdf
+halyk_persp,2026-03-01,thousand_kzt,319777.0,4738781.0,5067453.0,0.0,0,0.0,0,0,7396.0,0.0,0.0,7396.0,5060057.0,"https://halykfinance.kz/download/files/pif-reports/report_01032026_perspective.pdf (прочитано глазами 17.12.2026: строки сходятся с итогами, СЧА = Нацбанк)"
 halyk_persp,2026-04-01,thousand_kzt,299440.0,4354771.0,4736350.0,0.0,0,0.0,0,0,3328.0,0.0,0.0,3328.0,4733022.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_perspective.pdf (графа «на начало»)
 halyk_persp,2026-05-01,thousand_kzt,538390.0,3995118.0,4539766.0,0.0,0,0.0,0,0,30376.0,0.0,0.0,30376.0,4509390.0,https://halykfinance.kz/download/files/pif-reports/report_01052026_perspective.pdf
 halyk_persp,2026-06-01,thousand_kzt,54183.0,4785416.0,4844154.0,0.0,0,0.0,0,0,12160.0,0.0,0.0,12160.0,4831994.0,https://halykfinance.kz/download/files/pif-reports/report_01062026_perspective.pdf
