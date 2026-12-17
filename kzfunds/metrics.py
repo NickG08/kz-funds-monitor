@@ -332,11 +332,11 @@ PAY_POLICY = {
 }
 # How the absence of payouts was checked - shown in the card's passport next to the conclusion.
 # "none" funds: where the «not provided for» comes from. The rules: Centras («Дивидендная политика: не предусмотрена»,
-# rules of 2025 and of 09.01.2026), Standard Prime («Фонд не выплачивает дивиденды»). The manager's site: Standard SPIF
-# («Фонд не выплачивает дивиденды»), Forte Tabys («Выплаты дивидендов: не предусмотрены»).
+# rules of 2025 and of 09.01.2026), Standard Prime («Фонд не выплачивает дивиденды»), S&Pif (the same, section 4 of the
+# rules in force since 19.07.2025). The manager's site: Forte Tabys («Выплаты дивидендов: не предусмотрены»).
 PAY_SOURCE = {
     "centras_kazn": "rules", "centras_euro": "rules", "centras_global": "rules", "std_prime": "rules",
-    "std_spif": "site", "forte_tabys": "site",
+    "std_spif": "rules", "forte_tabys": "site",
     # "disc" funds: every KASE payout notice of the manager since 10.2023 belongs to another fund
     **{fid: "проверено по уведомлениям УК на KASE" for fid in (
         "halyk_bal", "halyk_persp", "alatau_harmoney", "alatau_dostar", "alatau_allem",
@@ -562,7 +562,8 @@ WINDOW_RULES = {
     "bcc_val": [(_D0, _D1, _Q, 25, 8)],
     "bcc_rb": [(_D0, _D1, (3, 6, 9, 12), 15, 5)],
     "std_euro": [(_D0, _D1, _Q, 20, 11)],
-    "std_spif": [(_D0, _D1, (2, 5, 8, 11), 20, 6)],
+    # S&Pif: rules in force since 19.07.2025, п. 6.2 (notice of ИК Standard of 19.06.2025)
+    "std_spif": [(date(2025, 7, 19), _D1, (2, 5, 8, 11), 20, 6)],
     "ffin_fixed": [(_D0, _D1, _Q, 15, 4)],
     "ffin_goodwill": [(_D0, _D1, _Q, 15, 4)],
     # rules: 25th (or the next working day) "or at the manager's discretion"
@@ -581,10 +582,10 @@ REDEMPTION_EVENT_DAYS = {("forte_tabys", "2024-06-10")}
 # The price a redemption is paid at, by the funds' rules (checked 07.12.2026, the editions now in force): the unit value
 # at the end of the working day before the redemption day - Halyk Finance (all five), Alatau City Invest (allEM,
 # harMONEY, allGA; doSTAR's rules of 2019 are not published, its amendments of 2020-2022 do not touch redemption),
-# Сентрас (both), Standard-Еврооблигации, TABYS, GoodWill KZT, BCC «Разумный баланс». BCC «Валютный»: the value formed
+# Сентрас (both), Standard-Еврооблигации, S&Pif (п. 6.8 of the rules in force since 19.07.2025), TABYS, GoodWill KZT,
+# BCC «Разумный баланс». BCC «Валютный»: the value formed
 # on the register's date, the day before the redemption day (the rules in Kazakh: «тізілім тіркелген күні қалыптасқан
-# пайдың бағасы»; the fund has a price for every calendar day), money paid within 5 working days. S&Pif: rules not
-# found on the manager's site; the manager's other interval fund (Еврооблигации) has the working-day rule.
+# пайдың бағасы»; the fund has a price for every calendar day), money paid within 5 working days.
 REDEEM_PRICE_CALENDAR_DAY = {"bcc_val"}
 # The discount the manager may take off that price (the money "ушло из фонда" is before it): (text for the card)
 REDEEM_DISCOUNT = {
@@ -596,7 +597,8 @@ REDEEM_DISCOUNT = {
     "ffin_goodwill": "правила разрешают УК скидку до 3% цены",
     "centras_euro": "размер скидки УК устанавливает внутренним документом",
     "centras_global": "размер скидки УК устанавливает внутренним документом",
-    **{fid: "размер скидки определяет УК" for fid in ("std_euro", "std_spif", "bcc_val", "bcc_rb")},
+    "std_spif": "правила разрешают УК скидку до 0,5% цены, только для паёв, которыми владели не больше 12 месяцев",
+    **{fid: "размер скидки определяет УК" for fid in ("std_euro", "bcc_val", "bcc_rb")},
 }
 
 
@@ -992,6 +994,8 @@ RENOMINAL_NOTES = {
 }
 # Renames without a change of nominal.
 RENAMES = {
+    ("std_spif", "2025-07-19"): "Фонд переименован: «Wealth IQ Solutions фонд сбалансированный» → «S&Pif», вступила в силу "
+                                "новая редакция правил (уведомление ИК Standard от 19.06.2025)",
     ("halyk_kzbonds", "2026-09-21"): "Фонд переименован: «Halyk Tenge» → «KZ – Облигации» (уведомление Halyk Finance от 23.09.2026)",
 }
 
