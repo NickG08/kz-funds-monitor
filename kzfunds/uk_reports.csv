@@ -1,11 +1,11 @@
 fund_id,report_date,net_assets_kzt,assets_kzt,liabilities_kzt,source
 bcc_elite,2023-10-01,367209000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/65c/3c2/a33/65c3c2a33a603342451612.pdf
-bcc_elite,2023-11-01,393502000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/65c/3b7/b93/65c3b7b930654036357321.pdf
+bcc_elite,2023-11-01,393502000.0,,,Нацбанк: лист «Инвестиционная структура активов» на 01.11.2023 (та же СЧА до тенге); отчёт УК за этот месяц не найден - прежняя ссылка вела на отчёт фонда «Разумный баланс»
 bcc_elite,2023-12-01,398256000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/684/02e/e30/68402ee307995869141036.pdf
 bcc_elite,2024-01-01,403826000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/676/402/48c/67640248cc7b4945648880.pdf
 bcc_elite,2024-02-01,410856000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/284/b10/685284b10bd6f914157338.pdf
 bcc_elite,2024-03-01,416413000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/285/be5/685285be5aeae093339706.pdf
-bcc_elite,2024-04-01,422816000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/10b/a64/68510ba642646988278349.pdf
+bcc_elite,2024-04-01,422816000.0,,,Нацбанк: лист «Инвестиционная структура активов» на 01.04.2024 (та же СЧА до тенге); отчёт УК за этот месяц не найден - прежняя ссылка вела на отчёт фонда «ЦентрКредит – Валютный»
 bcc_elite,2024-05-01,427780000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/3a6/fff/6853a6fff26f2100050134.pdf
 bcc_elite,2024-06-01,431375000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/4f0/600/6854f060036fe819140551.pdf (A − L в отчёте не сошлось при распознавании; СЧА совпадает с графой «на начало периода» следующего отчёта)
 bcc_elite,2024-07-01,436066000.0,,,https://www.bcc-invest.kz/storage/app/uploads/public/685/4f1/c51/6854f1c5180f4753282814.pdf (A − L в отчёте не сошлось при распознавании; СЧА совпадает с графой «на начало периода» следующего отчёта)
