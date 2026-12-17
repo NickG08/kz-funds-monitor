@@ -324,7 +324,7 @@ def units_row(text: str, nav_kzt: float) -> dict | None:
 # wrap onto the next line)
 _BALANCE = {
     "repo_kzt": r"Обязательства\s+по\s+операциям\s+\W?РЕПО\W?",
-    "cash_kzt": r"Денежные\s+средства\s+и\s+эквиваленты\s+денежных\s+средств",
+    "cash_kzt": r"Денежные\s+средства\s+и\s+эквиваленты(?:\s+денежных\s+средств)?",  # the figures can stand on either line
     "securities_kzt": r"(?<![а-я])Ценные\s+бумаги(?!\s+(?:иностранных|международных))",
     "assets_kzt": r"Итого\s+активы",
     # the liabilities, line by line (the form's own lines; their sum is «Итого обязательства»)
