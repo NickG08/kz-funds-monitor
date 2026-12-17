@@ -26,6 +26,7 @@ def fetch(fund) -> pd.DataFrame:
         "udc": dataplot.fetch_compressed,
         "bcc_history": bcc.fetch_history,
         "bcc_current": bcc.fetch_current,
+        "bcc_graph": bcc.fetch_graph,
         "alatau": alatau.fetch,
         "freedom": freedom.fetch,
         "forte": forte.fetch,

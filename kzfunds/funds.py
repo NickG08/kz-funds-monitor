@@ -54,20 +54,21 @@ FUNDS: list[Fund] = [
          HALYK + "halyk-global.html", "KZPF00000165", "HKGMhg", ("Halyk Global", "Bolashaq")),
     Fund("halyk_kzbonds", "KZ – Облигации", "Halyk Finance", "interval", "KZT", "halyk",
          HALYK + "ipif-halyk-tenge.html", "KZPF00000801", "", ("KZ - Облигации", "Halyk Tenge")),
-    # BCC Invest - __NUXT_DATA__; full history only for the two oldest funds.
-    Fund("bcc_val", "ЦентрКредит – Валютный", "BCC Invest", "interval", "USD", "bcc_history",
+    # BCC Invest - __NUXT_DATA__: the daily history from the chart page /graph (see sources/bcc.py), Разумный
+    # баланс from its own page, which still carries it.
+    Fund("bcc_val", "ЦентрКредит – Валютный", "BCC Invest", "interval", "USD", "bcc_graph",
          BCC + "val", "KZPF00000058", "BCCI_cc", ("ЦентрКредит - Валютный",)),
     Fund("bcc_rb", "ЦентрКредит – Разумный баланс", "BCC Invest", "interval", "KZT", "bcc_history",
          BCC + "rb", "KZPF00000231", "BCCIrb", ("ЦентрКредит - Разумный баланс",)),
-    Fund("bcc_elite", "BCC Elite", "BCC Invest", "interval", "KZT", "bcc_current",
+    Fund("bcc_elite", "BCC Elite", "BCC Invest", "interval", "KZT", "bcc_graph",
          "/l/bcc-elite", "KZPF00000553", "BCCIbe", ("BCC Elite",)),
-    Fund("bcc_wardat", "Wardat al Hayat", "BCC Invest", "interval", "USD", "bcc_current",
+    Fund("bcc_wardat", "Wardat al Hayat", "BCC Invest", "interval", "USD", "bcc_graph",
          "/l/wardat-al-hayat", "KZPF00000900", "BCCIwah", ("Wardat al hayat",)),
-    Fund("bcc_kasx", "ETF «Индекс KASE»", "BCC Invest", "etf", "KZT", "bcc_current",
+    Fund("bcc_kasx", "ETF «Индекс KASE»", "BCC Invest", "etf", "KZT", "bcc_graph",
          "/l/index-kase", "KZPF00000983", "KASXf", ("Индекс KASE",)),
-    Fund("bcc_mbm", "ETF «MBM Index KASE»", "BCC Invest", "etf", "KZT", "bcc_current",
+    Fund("bcc_mbm", "ETF «MBM Index KASE»", "BCC Invest", "etf", "KZT", "bcc_graph",
          "/l/mbm-index-kase", "KZPF00000991", "MBM_f", ("MBM Index KASE",)),
-    Fund("bcc_euro", "BCC Euro", "BCC Invest", "interval", "EUR", "bcc_current",
+    Fund("bcc_euro", "BCC Euro", "BCC Invest", "interval", "EUR", "bcc_graph",
          "/l/bcc-euro", "KZPF00001007", "BCCIeur", ("BCC Euro",)),
     # Alatau City Invest - Next.js flight data, block historicalData.
     Fund("alatau_harmoney", "harMONEY", "Alatau City Invest", "interval", "KZT", "alatau",

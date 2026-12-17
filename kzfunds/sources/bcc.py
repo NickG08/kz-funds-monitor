@@ -3,8 +3,16 @@
 Nuxt serialises the payload as one flat array; objects hold indexes into
 that array instead of values. The two oldest funds' pages (/l/val, /l/rb)
 carry the full daily history (date, cost_currency, assets_currency,
-assets_kzt). The other funds publish only today's unit price, on the
-/ipif listing - their history is built up by storing a snapshot each run.
+assets_kzt) - /l/val no longer does: since 12.2026 its chart loads it
+after a bot check. The other funds' pages and the /ipif listing give only
+today's unit price.
+
+The chart page /graph ("Толығырақ" on /ipif) carries every fund's daily
+price and net assets for the period in its address, rendered on the
+server: fund=1 Валютный, 2 Разумный баланс, 5 Elite, 7 Wardat, 8 Индекс
+KASE, 9 MBM, 10 Euro. Checked on 17.12.2026 against the funds' monthly
+reports (net assets to 0,02%) and the prices stored before. Prices of
+Wardat, Euro and the two ETF carry two decimals there, as on the listing.
 """
 
 from __future__ import annotations
@@ -17,6 +25,8 @@ from kzfunds import http
 from kzfunds.sources import frame
 
 LISTING = "https://www.bcc-invest.kz/ipif"
+GRAPH = "https://www.bcc-invest.kz/graph"
+GRAPH_FUND = {"bcc_val": 1, "bcc_rb": 2, "bcc_elite": 5, "bcc_wardat": 7, "bcc_kasx": 8, "bcc_mbm": 9, "bcc_euro": 10}
 _SCRIPT = re.compile(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
 
@@ -73,3 +83,33 @@ def fetch_history(fund):
 def fetch_current(fund):
     row = _listing().get(fund.ref)
     return frame([row] if row else [])
+
+
+def parse_graph(page: str):
+    """The chart page's rows: a price of 0 (an ETF before its start) is no price; net assets of 0 - none."""
+    rows = []
+    for o in nuxt_objects(page, "cost_currency"):
+        p = o.get("cost_currency")
+        if not p:
+            continue
+        na, nk = o.get("assets_currency"), o.get("assets_kzt")
+        rows.append({"date": _day(o.get("date")), "unit_price": p,
+                     "net_assets": na or None, "net_assets_kzt": nk or None})
+    return frame(rows).drop_duplicates("date", keep="last")
+
+
+def fetch_graph(fund):
+    """The daily history from the chart page over the window, plus today's price from the listing if the chart
+    does not have that day yet."""
+    from datetime import date, timedelta
+
+    from kzfunds import clean
+
+    start = clean.window_start() - timedelta(days=7)
+    page = http.get_text(f"{GRAPH}?fund={GRAPH_FUND[fund.id]}&date_from={start}&date_to={date.today()}")
+    df = parse_graph(page)
+    if fund.source == "bcc_graph" and fund.ref in _listing():
+        cur = fetch_current(fund)
+        if not cur.empty and not cur["date"].isin(df["date"]).any():
+            df = frame(df.to_dict("records") + cur.to_dict("records"))
+    return df

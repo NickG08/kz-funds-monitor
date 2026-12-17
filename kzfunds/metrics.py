@@ -1150,6 +1150,16 @@ def coarse_price_step(s: pd.DataFrame | None) -> float | None:
     return step if step >= COARSE_STEP else None
 
 
+def returns_series(ctx: Context, f: Fund, s: pd.DataFrame, s_ref: pd.DataFrame) -> pd.DataFrame:
+    """The prices returns are measured on. A fund whose daily price carries two decimals only (BCC's Wardat, Euro
+    and the two ETF: about 1 a unit, so the rounding is up to 1%, more than a month's growth) starts its periods at
+    the exact month-end values of the manager's reports and ends at today's price: a period with no report value
+    near its start (1, 3, 6 months, a year) is left empty rather than measured on a rounded price."""
+    if not coarse_price_step(s) or not report_prices(f.id):
+        return s_ref
+    return with_ref_prices(ctx, f, s.iloc[-1:])
+
+
 def last_report_price(ctx: Context, f: Fund, s: pd.DataFrame) -> tuple[date, float] | None:
     """The latest month-end value from the manager's reports, in the fund's currency - also when that day has a daily
     price too (BCC's chart page gives the daily prices rounded to cents, the report the exact value)."""
@@ -1213,10 +1223,16 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
         sym = {"KZT": "₸", "USD": "$", "EUR": "€"}.get(f.currency, f.currency)
         pct = _ru(100 * step, 1).removesuffix(",0")
         t = (f"УК публикует цену пая с двумя знаками ({_ru(float(s['unit_price'].iloc[-1]), 2)} {sym}), это округление "
-             f"до {pct}%. Доходность за короткие периоды приблизительная")
+             f"до {pct}%")
         if precise:
             t += (f"; точная цена есть только в месячных отчётах УК (на {precise[0]:%d.%m.%Y} — "
                   f"{_ru(precise[1], 4)} {sym})")
+        if report_prices(f.id):
+            t += (". Поэтому доходность считается от точной цены на конец месяца из отчётов УК до сегодняшней цены; "
+                  "за 1, 3, 6 месяцев и год, если в начале периода нет отчёта, она не показывается. Дневные цены — "
+                  "на графике")
+        else:
+            t += ". Доходность за короткие периоды приблизительная"
         out.append({"k": "coarse", "t": t})
     if pd.notna(cov_row["stale_days"]) and cov_row["stale_days"] > config.STALE_DAYS:
         out.append({"k": "stale", "t": f"данные устарели: последняя цена {cov_row['last']:%d.%m.%Y}"})
@@ -1576,7 +1592,8 @@ def build() -> dict:
         lev_pts = leverage_points(f, nb)
         if st:
             st["lev_points"] = lev_pts
-        s_ret = with_ref_prices(ctx, f, s)  # daily prices plus the manager's month-end values, for returns
+        s_ref = with_ref_prices(ctx, f, s)  # daily prices plus the manager's month-end values
+        s_ret = returns_series(ctx, f, s, s_ref)
         cov = ctx.cov.set_index("fund_id").loc[f.id]
         last = s.iloc[-1] if not s.empty else None
         own = nav_kzt_series(ctx, f, s)
@@ -1725,7 +1742,7 @@ def build() -> dict:
                 series[f.id]["nbad"] = nav_suspect_days(s)
         # Month-end values from the manager's reports (funds whose site gives only today's price): the card draws
         # them as points joined by a dashed line, then the daily prices actually saved - nothing in between.
-        extra = s_ret[~s_ret["date"].isin(set(s["date"]))]
+        extra = s_ref[~s_ref["date"].isin(set(s["date"]))]
         if len(extra) >= 2 and f.id in series:
             series[f.id]["m"] = [[d.isoformat(), float(f"{p:.7g}")] for d, p in zip(extra["date"], extra["unit_price"])]
             series[f.id]["dp"] = [[d.isoformat(), float(p)] for d, p in zip(s["date"], s["unit_price"])]

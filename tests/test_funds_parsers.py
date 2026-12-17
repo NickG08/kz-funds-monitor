@@ -775,3 +775,16 @@ def test_jumps_of_a_fund_whose_collection_failed_come_from_the_stored_history():
                       "net_assets": [121_949_700.0, 92_550_030.0], "net_assets_kzt": [None, None]})
     j = json.loads(json.dumps(clean.find_jumps(s), default=str))
     assert len(j) == 1 and str(j[0]["date"]) == "2024-06-21"
+
+
+def test_bcc_chart_page_rows():
+    payload = [{"data": 1}, {"$k": 2}, [3, 4, 5],
+               {"date": 6, "currency": 7, "cost_currency": 8, "assets_currency": 9, "assets_kzt": 9},
+               {"date": 10, "currency": 7, "cost_currency": 11, "assets_currency": 12, "assets_kzt": 12},
+               {"date": 13, "currency": 7, "cost_currency": 11, "assets_currency": 14, "assets_kzt": 14},
+               "12-02-2026", "KZT", 0, 0, "24-02-2026", 1.0, 5000000.0, "16-12-2026", 875489972.73]
+    page = '<script type="application/json" id="__NUXT_DATA__">' + json.dumps(payload) + "</script>"
+    df = bcc.parse_graph(page)
+    # the ETF's days before its start carry a price of 0: no price
+    assert [str(d) for d in df["date"]] == ["2026-02-24", "2026-12-16"]
+    assert df["net_assets_kzt"].tolist() == [5000000.0, 875489972.73]
