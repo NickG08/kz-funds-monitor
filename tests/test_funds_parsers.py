@@ -738,3 +738,17 @@ def test_the_annual_inflation_falls_back_to_the_statistics_bureau(monkeypatch):
     assert metrics.inflation() == {"annual": 9.2, "date": "2026-11-30", "src": "Бюро статистики"}
     tables["indicators"] = pd.DataFrame({"date": ["2026-11-17"], "annualInflation": [9.2]})
     assert metrics.inflation()["src"] == "НБРК"
+
+
+def test_a_report_without_the_net_assets_line_gives_assets_minus_liabilities():
+    from kzfunds import regform
+
+    text = """(в тысячах теңге)
+Итого активы:                                   14                  861 964                  871 294
+Обязательства
+Кредиторская задолженность                      19                     752                       701
+Итого обязательства                             22                     752                       701
+"""
+    r = regform.parse(text)
+    assert not r["checked"] and r["nav_from_al"]
+    assert (r["nav_end"], r["nav_start"]) == (861_212, 870_593)

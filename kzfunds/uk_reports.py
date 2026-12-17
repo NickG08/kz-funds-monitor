@@ -414,6 +414,8 @@ def read(kind: str, pdf: str) -> dict:
         res = _parse(kind, text)
         if res.get("checked"):
             return {**res, "method": "текст PDF", "text": text}
+        if res.get("nav_from_al"):  # no net-assets line: the text's totals, checked by the collector
+            return {**res, "method": "текст PDF, активы − обязательства", "text": text}
     pages = 1 if kind == "centras" else 3
     good, last = [], {}
     for dpi, psm in OCR_VARIANTS:
@@ -429,6 +431,21 @@ def read(kind: str, pdf: str) -> dict:
 
 
 # ---------- the run ----------
+
+def held_nav(fund_id: str, report_date: str) -> float | None:
+    """Net assets of a month already held: the checked history (uk_reports.csv), the loader's table, the National
+    Bank's sheet."""
+    from pathlib import Path
+
+    h = pd.read_csv(Path(__file__).with_name("uk_reports.csv"))
+    for df in (h, db.read("uk_reports"), db.read("nb_nav")):
+        if df.empty:
+            continue
+        m = df[(df["fund_id"] == fund_id) & (df["report_date"].astype(str) == report_date)]
+        if not m.empty:
+            return float(m["net_assets_kzt"].iloc[0])
+    return None
+
 
 def known_months(fund_id: str) -> set[str]:
     """Report dates already held: the checked-by-hand history (uk_reports.csv) and earlier runs."""
@@ -578,6 +595,12 @@ def collect(fund_ids=None, fetched_at: str | None = None) -> pd.DataFrame:
             if as_of and as_of != r.report_date:
                 logger.warning("%s: %s says %s, listed as %s - skipped", fid, r.url, as_of, r.report_date)
                 continue
+            if res.get("nav_from_al") and not res.get("checked") and res.get("nav_start") is not None:
+                prev = held_nav(fid, (pd.Period(r.report_date, "M") - 1).start_time.date().isoformat())
+                if prev is not None and abs(prev - res["nav_start"]) <= 1000:
+                    res = {**res, "checked": True,
+                           "method": "строки «Итого чистые активы» в отчёте нет: активы − обязательства; графа "
+                                     "«на начало» равна СЧА на прошлый месяц"}
             if kind == "centras" and not res.get("checked") and res.get("nav_end") is not None:
                 if ctx is None:
                     from kzfunds import metrics

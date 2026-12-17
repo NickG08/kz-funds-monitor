@@ -62,6 +62,14 @@ def parse(text):
                                             ("n", r"(?:Итого\s+чистые\s+активы|Таза\s+активтер\s+жиынтығы)"))}
     res = {"unit": unit, "checked": False}
     if not rows["n"]:
+        # a report without the line «Итого чистые активы» (BCC «Индекс KASE» on 01.12.2026): assets - liabilities,
+        # not checked here - the collector takes it when the start column equals the month before's held figure
+        if rows["a"] and rows["l"]:
+            for a, l in itertools.product(_splits(rows["a"]), _splits(rows["l"])):
+                if a[0] >= l[0] and a[1] >= l[1]:
+                    res.update(nav_end=a[0] - l[0], nav_start=a[1] - l[1], assets_end=a[0], liab_end=l[0],
+                               nav_from_al=True)
+                    break
         return res
     cand_n = _splits(rows["n"])
     cand_a = _splits(rows["a"]) if rows["a"] else []
