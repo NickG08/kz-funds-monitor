@@ -62,7 +62,10 @@ def build(today: date | None = None) -> pd.DataFrame:
             "has_nav": bool(s["net_assets"].notna().any() or s["net_assets_kzt"].notna().any()) if len(s) else False,
             **g,
             "dropped": json.loads(run["dropped"]) if run is not None else [],
-            "jumps": json.loads(run["jumps"]) if run is not None else [],
+            # a failed collection stores no jumps: then they come from the stored history (Alatau behind Cloudflare
+            # lost its explained 24% drop of 21.06.2024 this way)
+            "jumps": (json.loads(run["jumps"]) if run is not None and run["status"] == "ok"
+                      else json.loads(json.dumps(clean.find_jumps(s), default=str))),
             "fixed": json.loads(run["fixed"]) if run is not None and isinstance(run.get("fixed"), str) else [],
             "unit_price": float(s["unit_price"].iloc[-1]) if len(s) else None,
         }

@@ -90,6 +90,9 @@ def refresh_uk_reports(nb: pd.DataFrame) -> None:
 # Funds that publish daily net assets and monthly reports both (Freedom): the report's net assets must equal
 # the daily figure of the report's day to the tenge - a difference becomes a data issue on the card.
 DAILY_REPORT_TOL = 1.0
+# BCC Invest prints its reports in thousands of tenge, and the total is the sum of lines rounded to thousands as
+# well: against the daily figure it differs by up to 1 768 ₸ (Elite, 01.03.2025) with nothing wrong.
+DAILY_REPORT_TOL_THOUSANDS = 5000.0
 
 
 def check_reports_against_daily(ctx: "Context") -> None:
@@ -104,7 +107,8 @@ def check_reports_against_daily(ctx: "Context") -> None:
             day = date.fromisoformat(rd) - timedelta(days=1)
             if day not in daily:
                 continue
-            if abs(daily[day] - float(v)) > DAILY_REPORT_TOL:
+            tol = DAILY_REPORT_TOL_THOUSANDS if float(v) % 1000 == 0 else DAILY_REPORT_TOL
+            if abs(daily[day] - float(v)) > tol:
                 UK_ISSUES.setdefault(fid, []).append(
                     f"отчёт УК на {date.fromisoformat(rd):%d.%m.%Y}: СЧА {_ru_kzt(float(v))}, в ежедневных данных УК "
                     f"на {day:%d.%m.%Y} — {_ru_kzt(daily[day])}")
@@ -947,6 +951,11 @@ def with_ref_prices(ctx: Context, f: Fund, s: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([pd.DataFrame(extra), s], ignore_index=True).sort_values("date").reset_index(drop=True)
 
 
+# Funds whose manager publishes the daily history on a chart page (not the fund's page the collector reads):
+# the history comes from there - checked against the monthly reports (net assets to 0,02%) - and the collector
+# adds each day's current price.
+DAILY_HISTORY_PAGE = {fid: "bcc-invest.kz/graph" for fid in ("bcc_elite", "bcc_wardat", "bcc_kasx", "bcc_mbm", "bcc_euro")}
+
 # Flags that explain the data rather than question it.
 INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "refpx", "navfix", "ukcheck")
 
@@ -1141,10 +1150,11 @@ def coarse_price_step(s: pd.DataFrame | None) -> float | None:
     return step if step >= COARSE_STEP else None
 
 
-def last_report_price(s: pd.DataFrame, s_ret: pd.DataFrame) -> tuple[date, float] | None:
-    """The latest month-end value from the manager's reports (a point of s_ret that is not a daily price)."""
-    extra = s_ret[~s_ret["date"].isin(set(s["date"]))]
-    return (extra["date"].iloc[-1], float(extra["unit_price"].iloc[-1])) if not extra.empty else None
+def last_report_price(ctx: Context, f: Fund, s: pd.DataFrame) -> tuple[date, float] | None:
+    """The latest month-end value from the manager's reports, in the fund's currency - also when that day has a daily
+    price too (BCC's chart page gives the daily prices rounded to cents, the report the exact value)."""
+    ref = with_ref_prices(ctx, f, s.iloc[0:0])
+    return (ref["date"].iloc[-1], float(ref["unit_price"].iloc[-1])) if not ref.empty else None
 
 
 def round_prices(s: pd.DataFrame) -> list[date]:
@@ -1174,9 +1184,13 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
     pts = report_prices(f.id)
     if pts:
         first, last = min(pts), max(pts)
-        daily = (f", монитор сохраняет её каждый день с {cov_row['first']:%d.%m.%Y}"
-                 if history_points and pd.notna(cov_row.get("first")) else "")
-        t = (f"УК публикует на сайте только текущую цену пая{daily}. История — цены пая на конец месяца из ежемесячных "
+        since = f" с {cov_row['first']:%d.%m.%Y}" if history_points and pd.notna(cov_row.get("first")) else ""
+        if f.id in DAILY_HISTORY_PAGE:
+            head = (f"Ежедневные цена пая и СЧА{since} — со страницы графика на сайте УК ({DAILY_HISTORY_PAGE[f.id]}), "
+                    f"сверены с ежемесячными отчётами УК. Кроме того, история")
+        else:
+            head = f"УК публикует на сайте только текущую цену пая{', монитор сохраняет её каждый день' + since if since else ''}. История"
+        t = (f"{head} — цены пая на конец месяца из ежемесячных "
              f"отчётов УК (СЧА ÷ паи в обращении, сверено с ценой пая в отчёте): {len(pts)} мес., с "
              f"{date.fromisoformat(first) - timedelta(days=1):%d.%m.%Y} по "
              f"{date.fromisoformat(last) - timedelta(days=1):%d.%m.%Y}; по ним считаются доходности, начало которых "
@@ -1662,7 +1676,7 @@ def build() -> dict:
                 "events": events(f, divs),
                 "flow": flows(ctx, f, s, nb),
                 "kase_q": kase_quote(ctx, f, last),
-                "flags": flags(cov, f, not own.empty, len(s), divs, s, st, last_report_price(s, s_ret)),
+                "flags": flags(cov, f, not own.empty, len(s), divs, s, st, last_report_price(ctx, f, s)),
                 "nav_months": nav_months, "nav_months_src": nav_months_src,
             }
         )

@@ -752,3 +752,26 @@ def test_a_report_without_the_net_assets_line_gives_assets_minus_liabilities():
     r = regform.parse(text)
     assert not r["checked"] and r["nav_from_al"]
     assert (r["nav_end"], r["nav_start"]) == (861_212, 870_593)
+
+
+def test_a_report_in_thousands_is_checked_against_daily_net_assets_with_its_rounding(monkeypatch):
+    from types import SimpleNamespace
+    from kzfunds import metrics
+
+    nav = pd.DataFrame({"fund_id": ["f", "f", "g"],
+                        "date": [date(2025, 2, 28), date(2025, 4, 30), date(2025, 2, 28)],
+                        "net_assets_kzt": [784_655_768.0, 417_209_299.0, 100_000_002.0]})
+    monkeypatch.setattr(metrics, "UK_REPORTS", {"f": {"2025-03-01": 784_654_000.0, "2025-05-01": 417_137_000.0},
+                                                "g": {"2025-03-01": 100_000_000.5}})
+    monkeypatch.setattr(metrics, "UK_ISSUES", {})
+    metrics.check_reports_against_daily(SimpleNamespace(nav=nav))
+    # BCC rounds to thousands: 1 768 ₸ is rounding, 72 299 ₸ is not; a report to the tenge keeps the 1 ₸ check
+    assert [t[:24] for t in metrics.UK_ISSUES["f"]] == ["отчёт УК на 01.05.2025: "]
+    assert len(metrics.UK_ISSUES["g"]) == 1
+
+
+def test_jumps_of_a_fund_whose_collection_failed_come_from_the_stored_history():
+    s = pd.DataFrame({"date": [date(2024, 6, 20), date(2024, 6, 21)], "unit_price": [13130.2, 9964.73],
+                      "net_assets": [121_949_700.0, 92_550_030.0], "net_assets_kzt": [None, None]})
+    j = json.loads(json.dumps(clean.find_jumps(s), default=str))
+    assert len(j) == 1 and str(j[0]["date"]) == "2024-06-21"
