@@ -1258,7 +1258,7 @@ function renderCompare(){
   if(c.usd) lines.push({...BENCH.usd, ...benchOver.usd, short:'USD', pts:usdIndex(from, end)});
   const startNote = from > periodStart(end, c.period) ? `<div class="csub">Период сокращён до ${dmy(new Date(from).toISOString())}: самый молодой из выбранных фондов начинается с этой даты.</div>` : '';
   const rows = c.ids.map((id, i) => { const f = BY[id]; return `<tr><td><span class="cat"><span class="sw" style="background:${SERIES_COLORS[i]}"></span></span> ${esc(f.name)} <span class="dim">${esc(f.manager)}</span></td><td><span class="ccy">${f.ccy}</span></td>${PER.map(([k]) => { const r = ret(f,k,c.mode); return `<td class="num ${cls(r?.c)}" title="${r ? pct(r.a)+' годовых по АРРФР' : ''}">${pct(r?.c)}</td>`; }).join('')}</tr>`; }).join('');
-  const inf = D.inflation ? `<tr><td class="dim">Инфляция, 12 мес. (НБРК, ${dmy(D.inflation.date)})</td><td></td>${PER.map(([k]) => `<td class="num dim">${k==='1y' ? pct(D.inflation.annual/100) : ''}</td>`).join('')}</tr>` : '';
+  const inf = D.inflation ? `<tr><td class="dim">Инфляция, 12 мес. (${esc(D.inflation.src || 'НБРК')}, ${dmy(D.inflation.date)})</td><td></td>${PER.map(([k]) => `<td class="num dim">${k==='1y' ? pct(D.inflation.annual/100) : ''}</td>`).join('')}</tr>` : '';
   el.innerHTML = `
     <div class="ctitle"><span>Рост с начала периода = 100</span><span class="ctl">${seg('xper', PER.map(([k,n]) => [k,n]), c.period)}${seg('xmode', [['kzt','в тенге'],['fund','в валюте фондов']], c.mode)}</span></div>
     ${startNote}

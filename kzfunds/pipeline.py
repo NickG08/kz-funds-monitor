@@ -82,12 +82,13 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
         logger.info("CPI: %d months, last %s", len(c), c["month"].max())
     except Exception as e:
         logger.error("CPI failed (kept the last one): %s", e)
-    try:  # API only; when it is down the indicators read last time stay
+    try:  # the National Bank's API; when it is down the annual inflation is the statistics bureau's (metrics.inflation)
         ind = benchmarks.indicators(clean.window_start())
         db.replace("indicators", ind.astype({"date": str}))
         logger.info("Indicators: %d days", len(ind))
     except Exception as e:
-        logger.error("Indicators failed (kept the last ones): %s", e)
+        db.replace("indicators", pd.DataFrame(columns=["date", "annualInflation"]))
+        logger.error("Indicators failed (inflation from the statistics bureau instead): %s", e)
 
     old = db.read("dividends")
     try:

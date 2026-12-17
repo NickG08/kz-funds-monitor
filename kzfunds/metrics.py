@@ -1530,6 +1530,22 @@ def structure(nb: pd.DataFrame) -> dict | None:
     return None
 
 
+def inflation() -> dict | None:
+    """Annual inflation for the returns table: the National Bank's indicator (API) when the last update read it, else
+    the statistics bureau's consumer price index to the same month a year before (table cpi, «yoy»; 11.2026: 109,2 -
+    the same 9,2% the National Bank's board showed)."""
+    ind = db.read("indicators")
+    if not ind.empty and "annualInflation" in ind.columns:
+        r = ind.iloc[-1]
+        return {"annual": float(r["annualInflation"]), "date": str(r["date"])[:10], "src": "НБРК"}
+    c = db.read("cpi")
+    if c.empty or "yoy" not in c.columns:
+        return None
+    r = c.sort_values("month").iloc[-1]
+    return {"annual": round(float(r["yoy"]) - 100, 1),
+            "date": pd.Period(str(r["month"]), "M").end_time.date().isoformat(), "src": "Бюро статистики"}
+
+
 def build() -> dict:
     ctx = load()
     NAV_RESTORED.clear(); NAV_WHY.clear(); PRICE_RESTORED.clear()
@@ -1703,8 +1719,7 @@ def build() -> dict:
     start = clean.window_start()
     rates = ctx.rates.loc[pd.Timestamp(start):].asfreq("D").ffill()
     base = db.read("base_rate")
-    ind = db.read("indicators")
-    infl = ind.iloc[-1] if not ind.empty else None
+    infl = inflation()
     return {
         "funds": rows,
         "series": series,
@@ -1713,7 +1728,7 @@ def build() -> dict:
         "base_rate": [[d, r] for d, r in zip(base["date"], base["rate"])],
         "cpi": cpi_levels(),
         "cpi_pub": cpi_published(),
-        "inflation": {"annual": float(infl["annualInflation"]), "date": infl["date"]} if infl is not None else None,
+        "inflation": infl,
         "nb_date": ctx.nb["report_date"].max() if not ctx.nb.empty else None,
         "nb_total": _nb_totals(ctx.nb),
     }

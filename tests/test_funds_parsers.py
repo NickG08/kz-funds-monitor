@@ -725,3 +725,16 @@ def test_a_scanned_figure_and_a_report_date_are_read():
     assert _date_of("x/IPIF_Evroobligacii_otchet_po_fondu_ot_1_oktyabrya_2026g.pdf") == "2026-10-01"
     assert _date_of("x/20-Otchet-po-fondu-na-010625-ipif6.pdf") == "2025-06-01"
     assert halyk_urls("halyk_global", "2024-01-01")[-1].endswith("pif-reports/report_010124_global.pdf")
+
+
+def test_the_annual_inflation_falls_back_to_the_statistics_bureau(monkeypatch):
+    import pandas as pd
+    from kzfunds import metrics
+
+    tables = {"indicators": pd.DataFrame(columns=["date", "annualInflation"]),
+              "cpi": pd.DataFrame({"month": ["2026-10", "2026-11"], "mom": [100.5, 100.8], "dec": [107.5, 108.3],
+                                   "yoy": [109.2, 109.2]})}
+    monkeypatch.setattr(metrics.db, "read", lambda t: tables[t])
+    assert metrics.inflation() == {"annual": 9.2, "date": "2026-11-30", "src": "Бюро статистики"}
+    tables["indicators"] = pd.DataFrame({"date": ["2026-11-17"], "annualInflation": [9.2]})
+    assert metrics.inflation()["src"] == "НБРК"
