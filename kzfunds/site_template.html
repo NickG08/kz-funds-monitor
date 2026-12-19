@@ -460,7 +460,9 @@ function tickDec(tk, k){ const st = tk.length > 1 ? Math.abs(tk[1]-tk[0])/k : 1;
 function price(v){ if(v===null||v===undefined) return '—'; const a=Math.abs(v); const max = a>=1000?2:a>=10?4:5; let d = max; while(d > 2 && Math.abs(v*10**(d-1) - Math.round(v*10**(d-1))) < 1e-6) d--; return nf(d).format(v); }
 function dmy(iso){ if(!iso) return '—'; const [y,m,d] = iso.slice(0,10).split('-'); return `${d}.${m}.${y}`; }
 function esc(s){ return String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function ret(f, key, mode){ const r = f.ret[key]; if(!r) return null; return mode==='kzt' ? {c:r.ck, a:r.ak, from:r.from} : {c:r.c, a:r.a, from:r.from}; }
+function ret(f, key, mode){ const r = f.ret[key]; if(!r) return null; return mode==='kzt' ? {c:r.ck, a:r.ak, from:r.from, e:r.e} : {c:r.c, a:r.a, from:r.from, e:r.e}; }
+// a return measured on prices rounded to cents (BCC): ± how many percentage points it can be off
+function errMark(e){ return e ? `<sup class="dim" title="цена пая опубликована с двумя знаками: доходность может отличаться от точной на ±${nf(1).format(e)} п.п.">±${nf(1).format(e)}</sup>` : ''; }
 function groupCcy(f){ return f.ccy==='KZT' ? 'KZT' : 'FX'; }
 
 /* ---------- series ---------- */
@@ -729,7 +731,8 @@ function retCell(f, k){
   if(!r || r.c===null || r.c===undefined) return `<td class="num dim">—</td>`;
   const px = f.ret_px && f.ret_px[k] ? (state.mode==='kzt' ? f.ret_px[k].ck : f.ret_px[k].c) : null;
   const tipText = `с ${dmy(r.from)} · ${pct(r.a)} годовых по формуле АРРФР` + (px!==null && px!==undefined ? ` · с учётом выплат; без выплат ${pct(px)}` : '');
-  return `<td class="num ret ${cls(r.c)} ${k==='1y'?'':''}" title="${tipText}">${pct(r.c)}</td>`;
+  const tipErr = r.e ? ` · цена пая с двумя знаками: точность ±${nf(1).format(r.e)} п.п.` : '';
+  return `<td class="num ret ${cls(r.c)} ${k==='1y'?'':''}" title="${tipText}${tipErr}">${pct(r.c)}${errMark(r.e)}</td>`;
 }
 function flowCell(x){ if(!x || x.v===null) return `<td class="num dim">—</td>`; return `<td class="num ${cls(Math.round(x.v/1e6))}" title="${x.src}: ${dmy(x.from)} – ${dmy(x.to)}">${Math.abs(x.v) < 5e5 ? '0' : (x.v>0?'+':'') + mln(x.v)}${x.src==='НБ' ? '<sup class="dim">НБ</sup>' : ''}</td>`; }
 function kaseCell(f){
@@ -843,11 +846,12 @@ function renderCard(f){
     return {rF, fx, rK, calc, expr, simple: f.ccy==='KZT' ? rF - fx : rF + fx}; };
   const altTip = k => { const x = altCalc(k); if(!x) return '';
     return `${x.expr} = ${fmtP(x.calc)}` + (Math.abs(x.calc - x.rK) >= 0.0005 ? ` · в таблице ${fmtP(x.rK)}: выплаты пересчитаны по курсу своих дат` : ''); };
+  const errOf = k => { if(k[0]==='Y'){ const y = cal.find(x => 'Y'+x.year===k); return y ? y.e : null; } const r = f.ret[k]; return r ? r.e : null; };
   const gapAt = PER.length;
   const retHtml = `<table class="fc-ret"><thead><tr><th></th>${COLS.map(([k,n],i) => `<th class="${i===gapAt?'gap':''}">${n}</th>`).join('')}</tr></thead><tbody>`
     + rows.map(([rc, label, w]) => `<tr class="${rc}"><td>${label}</td>${COLS.map(([k],i) => {
         if(w==='i'){ const x = inflOf(k); return `<td class="num ${i===gapAt?'gap':''}" ${x ? `title="рост цен с ${dmy(x.a)} по ${dmy(x.b)} · ${x.how}"` : ''}>${x ? pctS(x.v, 1) : '—'}</td>`; }
-        const v = val(k, w), tip = w==='k' ? altTip(k) : ''; return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}" ${tip ? `title="${esc(tip)}"` : ''}>${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
+        const v = val(k, w), tip = w==='k' ? altTip(k) : '', e = (w==='f' || w==='k') && v!=null ? errOf(k) : null; return `<td class="num ${rc==='fund'?cls(v):''} ${i===gapAt?'gap':''}" ${tip ? `title="${esc(tip)}"` : ''}>${v==null?'—':pctS(v, Math.abs(v)>=1?1:2)}${errMark(e)}</td>`; }).join('')}</tr>`).join('') + '</tbody></table>';
   const a3 = f.ret['3y']?.a;
   const exK = ['1y','ytd','6m','3m','1m'].find(k => altCalc(k)), ex = exK ? altCalc(exK) : null, exName = {'1y':'за год','ytd':'с начала года','6m':'за 6 месяцев','3m':'за 3 месяца','1m':'за месяц'}[exK];
   const footNotes = [

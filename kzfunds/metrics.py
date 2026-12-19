@@ -1151,13 +1151,21 @@ def coarse_price_step(s: pd.DataFrame | None) -> float | None:
 
 
 def returns_series(ctx: Context, f: Fund, s: pd.DataFrame, s_ref: pd.DataFrame) -> pd.DataFrame:
-    """The prices returns are measured on. A fund whose daily price carries two decimals only (BCC's Wardat, Euro
-    and the two ETF: about 1 a unit, so the rounding is up to 1%, more than a month's growth) starts its periods at
-    the exact month-end values of the manager's reports and ends at today's price: a period with no report value
-    near its start (1, 3, 6 months, a year) is left empty rather than measured on a rounded price."""
+    """The prices returns are measured on: the daily prices plus the manager's month-end values. A fund whose daily
+    price carries two decimals only (BCC's Wardat, Euro and the two ETF: about 1 a unit, so the rounding is up to 1%)
+    takes the exact report value also on the month-end days that have a rounded daily price; the rest of its
+    periods are measured on rounded prices and carry their error (coarse_error)."""
     if not coarse_price_step(s) or not report_prices(f.id):
         return s_ref
-    return with_ref_prices(ctx, f, s.iloc[-1:])
+    ref = with_ref_prices(ctx, f, s.iloc[0:0])
+    out = s[~s["date"].isin(set(ref["date"]))]
+    return pd.concat([out, ref], ignore_index=True).sort_values("date").reset_index(drop=True)
+
+
+def coarse_error(step: float, exact: set, d0: date, d1: date) -> float:
+    """The most a return measured from d0 to d1 can be off, in percentage points, when the prices are rounded to
+    `step` of the price: half a step at each end that is not an exact report value."""
+    return 100 * step / 2 * ((d0 not in exact) + (d1 not in exact))
 
 
 def last_report_price(ctx: Context, f: Fund, s: pd.DataFrame) -> tuple[date, float] | None:
@@ -1228,9 +1236,8 @@ def flags(cov_row: pd.Series, f: Fund, own_nav: bool, history_points: int, divs:
             t += (f"; точная цена есть только в месячных отчётах УК (на {precise[0]:%d.%m.%Y} — "
                   f"{_ru(precise[1], 4)} {sym})")
         if report_prices(f.id):
-            t += (". Поэтому доходность считается от точной цены на конец месяца из отчётов УК до сегодняшней цены; "
-                  "за 1, 3, 6 месяцев и год, если в начале периода нет отчёта, она не показывается. Дневные цены — "
-                  "на графике")
+            t += (". Поэтому доходность на концах месяца считается от точной цены из отчётов УК, в остальные дни — от "
+                  "округлённой: такие цифры помечены ± — на сколько процентных пунктов они могут отличаться от точных")
         else:
             t += ". Доходность за короткие периоды приблизительная"
         out.append({"k": "coarse", "t": t})
@@ -1726,6 +1733,15 @@ def build() -> dict:
                          f"ушло около {_num_ru(r['flow'])} {ccy}"})
             rows[-1]["redeem"].sort(key=lambda x: x["d"]); rows[-1]["events"].sort(key=lambda x: x["d"])
         rows[-1]["flags"] += csd_units_check(f, rows[-1]["redeem"]) + report_rows_check(ctx, f, s)
+        step = coarse_price_step(s)
+        if step and report_prices(f.id):
+            exact = set(with_ref_prices(ctx, f, s.iloc[0:0])["date"])  # the report month-ends
+            for r in rows[-1]["ret"].values():
+                if r:
+                    r["e"] = coarse_error(step, exact, date.fromisoformat(r["from"]), s["date"].iloc[-1])
+            for y in rows[-1]["cal"]:
+                d1 = min(date(y["year"], 12, 31), s["date"].iloc[-1])
+                y["e"] = coarse_error(step, exact, date(y["year"] - 1, 12, 31), d1)
         if len(s) >= 2:
             daily = s.set_index(pd.to_datetime(s["date"]))["unit_price"].asfreq("D").ffill()
             series[f.id] = {"s": daily.index[0].date().isoformat(), "p": [float(f"{v:.6g}") for v in daily.values],
