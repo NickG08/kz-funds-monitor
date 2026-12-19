@@ -563,14 +563,16 @@ function lineChart(svg, lines, opt={}){
   const mon = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
   const xl = t => { const d = new Date(t); return months ? (d.getUTCMonth()===0 ? String(d.getUTCFullYear()) : mon[d.getUTCMonth()]) : `${d.getUTCDate()} ${mon[d.getUTCMonth()]}`; };
   let g = '';
-  ticks.forEach(v => g += `<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l-6}" y="${Y(v)+3}" text-anchor="end">${nf(0).format(v)}</text>`);
+  // the lines are growth indices (start = 100); the axis reads them as % change from the start: 112 -> +12%
+  const axP = v => { const d = v - 100, dg = step < 1 ? 1 : 0; return Math.abs(d) < 1e-9 ? '0%' : (d > 0 ? '+' : '−') + nf(dg).format(Math.abs(d)) + '%'; };
+  ticks.forEach(v => g += `<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l-6}" y="${Y(v)+3}" text-anchor="end">${axP(v)}</text>`);
   g += `<line class="ref" x1="${m.l}" x2="${W-m.r}" y1="${Y(100)}" y2="${Y(100)}"/>`;
   xt.forEach(t => g += `<text x="${X(t)}" y="${H-6}" text-anchor="middle">${xl(t)}</text>`);
   const paths = lines.map(l => {
     const d = l.pts.map((p,i) => (i?'L':'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
     const dash = l.dash==='dash' ? 'stroke-dasharray="6 4"' : l.dash==='dot' ? 'stroke-dasharray="1.5 3.5"' : '';
     const last = l.pts[l.pts.length-1];
-    const lab = opt.labelRight ? `<text x="${X(last[0])+6}" y="${Y(last[1])+3}" style="fill:var(--ink)">${esc(l.short||'')} ${nf(1).format(last[1])}</text>` : '';
+    const lab = opt.labelRight ? `<text x="${X(last[0])+6}" y="${Y(last[1])+3}" style="fill:var(--ink)">${esc(l.short||'')} ${pct(last[1]/100-1)}</text>` : '';
     return `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w||2}" stroke-linejoin="round" ${dash}/>${l.dash ? '' : `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3.5" fill="${l.color}" stroke="var(--surface)" stroke-width="2"/>`}${lab}`;
   }).join('');
   // Events (payouts, explained jumps, nominal changes): a tick under the plot top and a thin rule.
@@ -1266,7 +1268,7 @@ function renderCompare(){
   const rows = c.ids.map((id, i) => { const f = BY[id]; return `<tr><td><span class="cat"><span class="sw" style="background:${SERIES_COLORS[i]}"></span></span> ${esc(f.name)} <span class="dim">${esc(f.manager)}</span></td><td><span class="ccy">${f.ccy}</span></td>${PER.map(([k]) => { const r = ret(f,k,c.mode); return `<td class="num ${cls(r?.c)}" title="${r ? pct(r.a)+' годовых по АРРФР' : ''}">${pct(r?.c)}</td>`; }).join('')}</tr>`; }).join('');
   const inf = D.inflation ? `<tr><td class="dim">Инфляция, 12 мес. (${esc(D.inflation.src || 'НБРК')}, ${dmy(D.inflation.date)})</td><td></td>${PER.map(([k]) => `<td class="num dim">${k==='1y' ? pct(D.inflation.annual/100) : ''}</td>`).join('')}</tr>` : '';
   el.innerHTML = `
-    <div class="ctitle"><span>Рост с начала периода = 100</span><span class="ctl">${seg('xper', PER.map(([k,n]) => [k,n]), c.period)}${seg('xmode', [['kzt','в тенге'],['fund','в валюте фондов']], c.mode)}</span></div>
+    <div class="ctitle"><span>Доходность с начала периода, % (с выплатами)</span><span class="ctl">${seg('xper', PER.map(([k,n]) => [k,n]), c.period)}${seg('xmode', [['kzt','в тенге'],['fund','в валюте фондов']], c.mode)}</span></div>
     ${startNote}
     <svg class="chart" id="x-line" role="img" aria-label="Сравнение фондов"></svg>
     <div class="legend">${legendHtml(lines.slice(0, nFunds), c, 'data-xbench', '', benchOver)}</div>
