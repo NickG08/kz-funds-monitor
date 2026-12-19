@@ -101,6 +101,7 @@ def collect_reference(fetched_at: str, funds=FUNDS) -> None:
     except Exception as e:  # keep the payouts read last time rather than lose them
         logger.error("Payout lists on manager sites failed: %s", e)
         site_dv = old[old["source"] != "KASE"] if not old.empty else pd.DataFrame()
+    kase_dv = dividends.keep_old_notices(kase_dv, old)
     dv = pd.concat([kase_dv, site_dv], ignore_index=True)
     if not dv.empty:
         db.replace("dividends", dv)

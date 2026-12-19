@@ -457,6 +457,8 @@ function kztUnit(v){ return v < 1e9 ? [1e6, 'млн ₸'] : [1e9, 'млрд ₸'
 function kztText(v){ const [k, u] = kztUnit(v); return nf(v/k < 10 ? 1 : 0).format(v/k) + ' ' + u; }
 // Decimals for axis labels from the tick step, so neighbouring ticks never print the same text.
 function tickDec(tk, k){ const st = tk.length > 1 ? Math.abs(tk[1]-tk[0])/k : 1; return st >= 1 ? 0 : st >= 0.1 ? 1 : 2; }
+// payouts per unit: always 4 decimals, as the managers and dividendy.kz print them (1,6600 $), so the column lines up
+function payAmt(v){ return v===null||v===undefined ? '—' : nf(4).format(v); }
 function price(v){ if(v===null||v===undefined) return '—'; const a=Math.abs(v); const max = a>=1000?2:a>=10?4:5; let d = max; while(d > 2 && Math.abs(v*10**(d-1) - Math.round(v*10**(d-1))) < 1e-6) d--; return nf(d).format(v); }
 function dmy(iso){ if(!iso) return '—'; const [y,m,d] = iso.slice(0,10).split('-'); return `${d}.${m}.${y}`; }
 function esc(s){ return String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -888,7 +890,7 @@ function renderCard(f){
   const pays = [...(f.divs||[])].reverse();
   const payHtml = pays.length ? `<div class="fc-sec"><h3>Выплаты дохода <span class="aside">за 12 мес: ${pctS(yr).replace('+','')} цены</span></h3>
     <table class="fc-pay"><thead><tr><th>Дата</th><th>На пай</th><th>% цены</th><th class="src">Источник</th></tr></thead><tbody>
-    ${(c.allPay ? pays : pays.slice(0,4)).map(x => `<tr><td class="num">${dmy(x.ex)}</td><td class="num">${price(x.amount)} ${sign}</td><td class="num">${nf(2).format(x.share*100)}%</td><td class="src">${esc(x.src.split(';')[0])}</td></tr>`).join('')}</tbody></table>
+    ${(c.allPay ? pays : pays.slice(0,4)).map(x => `<tr><td class="num">${dmy(x.ex)}</td><td class="num">${payAmt(x.amount)} ${sign}</td><td class="num">${nf(2).format(x.share*100)}%</td><td class="src">${esc(x.src.split(';')[0])}</td></tr>`).join('')}</tbody></table>
     ${pays.length > 4 ? `<button class="fc-more" data-act="pays">${c.allPay ? 'свернуть' : 'показать все ' + pays.length}</button>` : ''}</div>` : '';
   // redemptions of units (regular windows and extraordinary ones), laid out like the payouts
   const reds = [...(f.redeem||[])].reverse(), ru = v => nf(v % 1 ? 2 : 0).format(v);

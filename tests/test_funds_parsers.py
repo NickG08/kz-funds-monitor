@@ -788,3 +788,16 @@ def test_bcc_chart_page_rows():
     # the ETF's days before its start carry a price of 0: no price
     assert [str(d) for d in df["date"]] == ["2026-02-24", "2026-12-16"]
     assert df["net_assets_kzt"].tolist() == [5000000.0, 875489972.73]
+
+
+def test_payout_notices_kase_did_not_return_now_are_kept():
+    from kzfunds.sources import dividends
+
+    cols = ["isin", "per_unit", "total", "ccy", "record_date", "register_date", "news_date", "news_id", "source"]
+    old = pd.DataFrame([["BCC", 1.66, None, "USD", None, None, "2026-04-02", 1, "KASE"],
+                        ["FF", 0.5, None, "KZT", None, None, "2026-04-03", 2, "KASE"],
+                        ["UDC", 270.0, None, "USD", None, "2026-02-24", "2026-02-24", None, "UD Capital"]], columns=cols)
+    new = pd.DataFrame([["FF", 0.55, None, "KZT", None, None, "2026-04-03", 2, "KASE"]], columns=cols)  # BCC page failed
+    out = dividends.keep_old_notices(new, old)
+    assert sorted(out["isin"]) == ["BCC", "FF"]                       # the site list is not a KASE notice
+    assert out.loc[out["isin"] == "FF", "per_unit"].tolist() == [0.55]  # read again: the new copy wins

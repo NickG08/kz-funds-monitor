@@ -963,7 +963,7 @@ INFO_FLAGS = ("nonav", "nopay", "norule", "event", "lev", "fundnote", "fixed", "
 def events(f: Fund, divs: list[dict]) -> list[dict]:
     """Dates worth marking on the fund's chart: payouts, explained jumps, changes of nominal."""
     out = [{"d": x["ex"], "k": "pay", "s": f"выплата {x['share']:.2%}".replace(".", ","),
-            "t": f"Выплата дохода: {x['amount']:.4g} {f.currency} на пай ({x['share']:.2%} цены)".replace(".", ",")}
+            "t": f"Выплата дохода: {x['amount']:.4f} {f.currency} на пай ({x['share']:.2%} цены)".replace(".", ",")}
            for x in divs]
     out += [{"d": d, "k": "event", "s": short, "t": text} for (fid, d), (short, text) in JUMP_CAUSES.items() if fid == f.id]
     out += [{"d": d, "k": "issue" if issue else "event", "s": short, "t": text}

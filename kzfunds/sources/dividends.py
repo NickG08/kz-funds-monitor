@@ -134,6 +134,19 @@ def fetch_kase(since: date, codes=MANAGER_CODES) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["isin", "per_unit", "total", "ccy", "record_date", "register_date", "news_date", "news_id", "source"])
 
 
+def keep_old_notices(new: pd.DataFrame, old: pd.DataFrame) -> pd.DataFrame:
+    """The notices read now plus every notice stored before that is not among them. A notice is never withdrawn,
+    so one missing now means KASE did not answer for that page (19.12.2026: 504 on BCC Invest's news dropped 21 of
+    44 notices, and with them every payout of Валютный and Разумный баланс). A notice read again replaces its old
+    copy (same news id), so a fixed parser still takes effect."""
+    if old.empty or "source" not in old:
+        return new
+    prev = old[old["source"] == "KASE"]
+    if not new.empty:
+        prev = prev[~prev["news_id"].isin(set(new["news_id"]))]
+    return pd.concat([new, prev], ignore_index=True) if not prev.empty else new
+
+
 # Funds whose manager lists past payouts on the fund page, not on KASE:
 # fund id -> (page, ISIN, currency). UD Capital renders the list in the HTML:
 # <div class="dividends__item_date">24.02.2026</div>
