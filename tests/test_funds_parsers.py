@@ -572,6 +572,11 @@ def test_cpi_levels_come_from_the_to_december_figures_not_chained_months():
     ("2026-08-31", True),                                                   # 30 August no longer a day off (2026)
     ("2022-10-25", False), ("2021-10-25", True), ("2021-12-17", False), ("2021-12-01", False), ("2022-12-01", True),
     ("2020-05-11", True), ("2020-05-08", False), ("2026-01-07", False),
+    # 2027: Constitution Day on 15 March, Nauryz on a Sunday moves to the 24th, 30 August a working day
+    ("2027-03-15", False), ("2027-03-24", False), ("2027-08-30", True), ("2027-05-17", True),
+    # 2028: 1-2 January on a weekend -> 3 and 4 January off; 7 May (Sun) -> 8 May; 16 December (Sat) -> 18 December
+    ("2028-01-03", False), ("2028-01-04", False), ("2028-01-05", True), ("2028-05-08", False), ("2028-05-05", False),
+    ("2028-12-18", False), ("2028-12-19", True),
 ])
 def test_kazakhstan_working_days(day, working):
     from kzfunds import kz_calendar
@@ -585,7 +590,7 @@ def test_kazakhstan_calendar_neighbours_and_range():
     assert kz_calendar.prev_working_day(date(2023, 7, 10)) == date(2023, 7, 5)   # 6-9 July off
     assert kz_calendar.next_working_day(date(2025, 6, 5)) == date(2025, 6, 9)    # Kurban ait, then the weekend
     with pytest.raises(ValueError):
-        kz_calendar.is_working_day(date(2028, 1, 3))
+        kz_calendar.is_working_day(date(2029, 1, 3))
 
 
 def test_redeemed_units_are_checked_against_the_depository(monkeypatch):

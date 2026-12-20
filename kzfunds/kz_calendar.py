@@ -1,5 +1,7 @@
-"""Working days of Kazakhstan, 2019-2027: holidays by the law «О праздниках в Республике Казахстан» as it stood each
-year, the days off it moves, and the government's transfers of days off. Collected 07.12.2026.
+"""Working days of Kazakhstan, 2019-2028: holidays by the law «О праздниках в Республике Казахстан» as it stood each
+year, the days off it moves, and the government's transfers of days off. Collected 07.12.2026; 2028 added 20.12.2026
+by the law as it stands, with the astronomical date of Kurban ait and no transfers yet (the Minister of Labour orders
+them late in the year before, the Spiritual Administration publishes its calendar in October) - to be checked then.
 
 A national or state holiday that falls on a Saturday or Sunday makes the next working day a day off (the law, art. 5);
 the religious ones - Orthodox Christmas (7 January) and the first day of Kurban ait - are days off without a move.
@@ -15,12 +17,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 from functools import lru_cache
 
-FIRST_YEAR, LAST_YEAR = 2019, 2027
+FIRST_YEAR, LAST_YEAR = 2019, 2028
 
-# Kurban ait, its first day (Spiritual Administration of Muslims of Kazakhstan); 2027 preliminary
+# Kurban ait, its first day (Spiritual Administration of Muslims of Kazakhstan, calendar of 16.10.2026 for 2027: 16-18
+# May; the date may move a day with the new moon); 2028 the Umm al-Qura date, until the Administration's calendar
 KURBAN_AIT = {2019: date(2019, 8, 11), 2020: date(2020, 7, 31), 2021: date(2021, 7, 20), 2022: date(2022, 7, 9),
               2023: date(2023, 6, 28), 2024: date(2024, 6, 16), 2025: date(2025, 6, 6), 2026: date(2026, 5, 27),
-              2027: date(2027, 5, 16)}
+              2027: date(2027, 5, 16), 2028: date(2028, 5, 5)}
 
 # Transfers of days off: (day that becomes a working day, day that becomes a day off, act)
 TRANSFERS = [
